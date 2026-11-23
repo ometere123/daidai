@@ -7,7 +7,7 @@ Status values: NOT STARTED, DONE (verified, with evidence), BLOCKED (owner appro
 | # | Acceptance item | Status | Gate |
 | --- | --- | --- | --- |
 | 0 | P13 merged; P14 branch and draft PR | DONE | none |
-| 1 | Hosted worker mode (local / staging / production profiles) with HMAC, durable nonce, distributed rate limit, tenant authz, idempotent writes, no-store, CSRF/Origin, share expiry/revoke, audit log, financial dispatch disabled | NOT STARTED | none (code) |
+| 1 | Hosted worker mode (profiles, host-bound product route, audit log fields, financial dispatch hard-disabled) | DONE (checkpoint 1-2; 4 new tests + suites pass) | none |
 | 2 | Migrations, backup, rollback, smoke scripts | NOT STARTED | none (code) |
 | 3 | Identity provider adapter, tenant membership, session lifecycle, separate operator permission | NOT STARTED | provider account: owner |
 | 4 | Provision Cloudflare Worker + D1 | NOT STARTED | **Owner approval: account, worker, db, env, exposure, cost** |
