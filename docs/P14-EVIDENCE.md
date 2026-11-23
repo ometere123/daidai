@@ -10,6 +10,7 @@ Status: **non-spending pilot.** No wallet funding, approval, signature, firm quo
 A merchant invoicing in Nigerian naira needs the recipient to receive an exact cNGN amount while the payer funds it in USDt. Celo carries both stable assets natively, has low fees and fast finality, so the full path (USDt in, exact cNGN out) can be checked on one chain by independent reads. The agent is essential because "exact output within a cap" is a decision made per invoice at execution time, against a fresh firm quote, under rules that must be inspectable and bounded: committed terms, fee-inclusive USDt cap, recipient consent, fresh quote, simulation, one durable attempt, and independent finalized evidence of both legs. A registered on-chain agent identity (10103) makes those rules public and attributable instead of an opaque backend script.
 
 ## What is live and verified (hosted, real browsers)
+Production deployment: commit `1d9ca606fbc324a7adaf53c899e8559713822574` (Vercel deployment `daidai-product-ometere-q1b8rmos2`, deployed via the Vercel CLI; the Vercel plugin lacked team authorization and was not used). Re-verification after that redeploy: desktop 21/21, mobile 21/21, Worker smoke 12/12, live indicative quote shown.
 Script: `workers/api/scripts/hosted-journey.mjs`, run against https://daidai-celo.vercel.app with operator-issued single-use invitations.
 
 | Run | Result |
@@ -28,7 +29,7 @@ Screenshots (privacy-safe: test addresses only, no invitation codes, no tokens):
 
 ## Not verified / known limits
 - `/activity` lists authoritative settlement projections. Product invoices created in the pilot do not yet appear there, so it truthfully shows "No settlement observations". Status for pilot invoices is on the invoice detail (merchant) and payer review pages.
-- Persistence was verified across separate browser sessions and runs on the same deployment. Data lives in D1, outside the Vercel deployment, but a redeploy-then-reread test was not run.
+- Persistence was verified across separate browser sessions and across a redeploy: after redeploying commit 1d9ca60 with the Vercel CLI (deployment q1b8rmos2), a new session re-read the invoice created before the redeploy, with its full immutable history.
 - Invitations are operator-issued single-use codes. They do not prove real-world identity and are not MFA. Operator authority is the owner's Cloudflare login through `scripts/remote-ops.mjs`; there is no operator HTTP route.
 - Hobby plan terms: personal, non-commercial, non-spending pilot only.
 - Windows-only local test artifacts (`adversarial` EBUSY on temp-file cleanup, a hanging `d1-lineage` run) are not reproduced in Linux CI, where all seven jobs pass.
