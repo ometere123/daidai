@@ -196,7 +196,7 @@ describe('C4 log redaction', () => {
     for (const line of logs) {
       for (const secret of secrets) assert.ok(!line.includes(secret), 'log line leaks a secret or invoice datum');
       const parsed = JSON.parse(line);
-      assert.ok(Object.keys(parsed).every(key => ['rid', 'route', 'status', 'keyId'].includes(key)), line);
+      assert.ok(Object.keys(parsed).every(key => ['rid', 'ts', 'route', 'status', 'keyId', 'profile'].includes(key)), line);
       assert.match(parsed.rid, /^[0-9a-f]{8}$/);
     }
   });
