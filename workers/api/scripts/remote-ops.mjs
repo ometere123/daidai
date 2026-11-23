@@ -23,7 +23,7 @@ const env = opt('env');
 const die = m => { console.error(m); process.exit(2); };
 if (!['migrate', 'backup', 'invite', 'revoke-sessions', 'rollback'].includes(command ?? '')) die('unknown command');
 if (env !== 'staging' && env !== 'production') die('--env staging|production is required');
-const dbName = env === 'production' ? 'daidai-production' : 'daidai-staging';
+const dbName = env === 'production' ? 'daidai-pilot' : 'daidai-staging';
 const execute = flag('execute');
 if (execute && !/^[A-Za-z0-9._-]{4,64}$/.test(opt('approval') ?? '')) die('--execute requires --approval <owner approval id>');
 
