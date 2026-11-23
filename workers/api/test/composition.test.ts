@@ -119,7 +119,7 @@ describe('service key configuration', () => {
     const r = await handle(new Request('http://api.local' + path, { headers: await signedHeaders({ ...k, path, viewerToken: s.tokens.demo }) }), deps);
     assert.equal(r.status, 503);
     assert.equal(await r.text(), '{"apiVersion":"v1","kind":"error","error":"unavailable"}');
-    assert.deepEqual(Object.keys(h.lines.at(-1)!), ['rid', 'route', 'status', 'keyId']);
+    assert.deepEqual(Object.keys(h.lines.at(-1)!), ['rid', 'ts', 'route', 'status', 'keyId']);
   });
 });
 
