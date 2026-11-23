@@ -13,6 +13,9 @@
 //     rollback                                  prints the rollback procedure (restore from a backup into a NEW database, repoint)
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -32,7 +35,15 @@ function run(wranglerArgs) {
   if (!execute) { console.error('[dry run] ' + shown.replace(/(--command )"[^]*"/, '$1"<sql>"')); return 0; }
   return spawnSync('npx', ['wrangler', ...wranglerArgs], { stdio: 'inherit', shell: process.platform === 'win32' }).status ?? 1;
 }
-const sql = text => ['d1', 'execute', dbName, '--env', env, '--remote', '--command', text];
+// The SQL goes through a temporary --file so no quoting or shell splitting can alter it (Windows shells split --command).
+const sql = text => {
+  if (!execute) return ['d1', 'execute', dbName, '--env', env, '--remote', '--command', '<sql>'];
+  const dir = mkdtempSync(join(tmpdir(), 'daidai-ops-'));
+  const file = join(dir, 'statement.sql');
+  writeFileSync(file, text.endsWith(';') ? text : text + ';');
+  process.on('exit', () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } });
+  return ['d1', 'execute', dbName, '--env', env, '--remote', '--yes', '--file', file];
+};
 
 if (command === 'migrate') process.exit(run(['d1', 'migrations', 'apply', dbName, '--env', env, '--remote']));
 if (command === 'backup') {
@@ -57,7 +68,7 @@ if (command === 'invite') {
   const now = Date.now();
   const statements = [`INSERT INTO viewer_invitations (code_sha256, tenant_id, viewer_id, created_at_ms, expires_at_ms) VALUES ('${hash}', '${tenant}', '${viewer}', ${now}, ${now + ttl * 60_000})`];
   if (flag('merchant')) statements.push(`INSERT OR IGNORE INTO product_merchants VALUES ('${tenant}', '${viewer}')`);
-  const status = run(sql(statements.join('; ')));
+  const status = run(sql(statements.join(';\n')));
   if (status === 0 && execute) { console.error(`invitation for ${tenant}/${viewer} expires in ${ttl} minutes (single use, shown once):`); console.log(code); }
   else if (!execute) console.error('[dry run] no code generated for output; run with --execute --approval <id>');
   process.exit(status);
