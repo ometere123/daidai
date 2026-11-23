@@ -18,3 +18,6 @@ Status values: NOT STARTED, DONE (verified, with evidence), BLOCKED (owner appro
 | 9 | Full QA, audits, secret scan, exact-head CI | NOT STARTED | none |
 
 Hard rules: no force-push, no history rewrite, no automatic merge of P14, no secrets in Git or bundles, no fabricated payments or traction, no invoice called settled without finalized independent evidence of conversion and payout.
+
+## Status update (2026-11-23)
+DONE and verified live: 1, 2, 4 (Worker daidai-api and D1 daidai-pilot), 5 (Vercel project, aliases daidai-celo.vercel.app and daidai-product-ometere.vercel.app), 6 (hosted journey 21/21 mobile and 21/21 desktop), 8 (docs/P14-EVIDENCE.md, screenshots). Item 3: invitation identity in use for a controlled pilot, not verified identity or MFA. Item 7: prerequisites exist, NO spend authorized or performed. Item 9: see CI on the head commit.
