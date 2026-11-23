@@ -1,5 +1,6 @@
-# Daidai read-only API Worker (P10.4). LOCAL PROTOTYPE ONLY.
-# Not deployed: there are no routes, no custom domain and workers_dev is off. Never run `wrangler deploy` from here.
+# Daidai API Worker. Top-level config is LOCAL ONLY (closed by default).
+# P14 adds [env.staging] and [env.production]: NOT PROVISIONED. Account, database ids and host below are placeholders until the owner
+# approves the exact Cloudflare account, resource names, exposure and cost (ops/P14-APPROVAL-REQUESTS.md). Never run `wrangler deploy` before then.
 name = "daidai-api"
 main = "dist/worker.js"
 compatibility_date = "2024-11-01"
@@ -20,3 +21,40 @@ DAIDAI_AUDIENCE = "http://127.0.0.1:3000"
 
 # Secrets (never committed): DAIDAI_SERVICE_KEYS = JSON {"<keyId>": "<secret, >= 32 chars>"}
 # Locally: workers/api/.dev.vars (gitignored, written by scripts/seed-local.mjs). Remote: `wrangler secret put` (not used in P10.4).
+
+# ---- P14 hosted profiles (placeholders; secrets via `wrangler secret put`, never committed) ----
+# Required secret: DAIDAI_SERVICE_KEYS = JSON {"<keyId>": "<secret >= 32 chars>"}
+# Hosted mode refuses to start unless every value below is consistent (src/hosted.ts); otherwise every route returns 503.
+[env.staging]
+name = "daidai-api-staging"
+workers_dev = true          # APPROVAL REQUIRED: public *.workers.dev URL; HMAC-protected, no CORS, no unsigned route
+preview_urls = false
+[env.staging.vars]
+DAIDAI_LAUNCH_MODE = "hosted"
+DAIDAI_ENV_PROFILE = "staging"
+DAIDAI_ALLOWED_HOST = "REPLACE-after-approval.workers.dev"
+DAIDAI_AUDIENCE = "https://REPLACE-after-approval.vercel.app"
+DAIDAI_DISTRIBUTED_RATE = "1"
+DAIDAI_FINANCIAL_DISPATCH = "disabled"
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "daidai-staging"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[env.production]
+name = "daidai-api"
+workers_dev = true
+preview_urls = false
+[env.production.vars]
+DAIDAI_LAUNCH_MODE = "hosted"
+DAIDAI_ENV_PROFILE = "production"
+DAIDAI_ALLOWED_HOST = "REPLACE-after-approval.workers.dev"
+DAIDAI_AUDIENCE = "https://daidai-product-ometere.vercel.app"
+DAIDAI_DISTRIBUTED_RATE = "1"
+DAIDAI_FINANCIAL_DISPATCH = "disabled"
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "daidai-production"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

@@ -57,7 +57,7 @@ export class RateLimiter {
   }
 }
 
-export type LogLine = Readonly<{ rid: string; route: string; status: number; keyId?: string }>;
+export type LogLine = Readonly<{ rid: string; ts: number; route: string; status: number; keyId?: string; profile?: string }>;
 export type Deps = Readonly<{
   repos: () => Repositories; keys: () => Readonly<Record<string, string>> | null; audience: string;
   /** The D1 binding for authentication state (sessions, invitations, service_nonces). */
@@ -66,6 +66,9 @@ export type Deps = Readonly<{
   /** Optional read-only chain reader (chain-config.ts). Absent by default: operations stay unknown. */
   chain?: () => ChainConfig | undefined;
   localProduct?: boolean;
+  /** P14: hosted-mode product-route host check (takes precedence over localProduct). */
+  productHost?: (hostname: string) => boolean;
+  profile?: string;
   distributedRate?: (scope: 'service' | 'invitation', now: number) => Promise<boolean>;
   /** Probability source for opportunistic nonce pruning (default Math.random; prune when < PRUNE_PROBABILITY). */
   random?: () => number;
@@ -159,7 +162,8 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
       const url = new URL(request.url);
       const productRequest = url.pathname === productPath;
       if (productRequest) {
-        if (!deps.localProduct || url.hostname !== '127.0.0.1') return fail('not-found-or-forbidden');
+        const productOk = deps.productHost ? deps.productHost(url.hostname) : !!deps.localProduct && url.hostname === '127.0.0.1';
+        if (!productOk) return fail('not-found-or-forbidden');
         allow = 'POST';
         if (request.method !== 'POST') return fail('method-not-allowed');
         if (url.search || request.headers.get('content-type') !== 'application/json') return fail('invalid-request');
@@ -228,6 +232,6 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   } catch {
     response = fail('unavailable');
   }
-  try { deps.log(Object.freeze({ rid: id, route, status: response.status, ...(keyId ? { keyId } : {}) })); } catch { /* logging never fails a request */ }
+  try { deps.log(Object.freeze({ rid: id, ts: deps.now(), route, status: response.status, ...(keyId ? { keyId } : {}), ...(deps.profile ? { profile: deps.profile } : {}) })); } catch { /* logging never fails a request */ }
   return response;
 }
