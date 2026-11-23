@@ -1,0 +1,26 @@
+// Generates the remote D1 migration files from the same statement lists the tests and local scripts apply.
+//   node --experimental-strip-types scripts/gen-migrations.mjs          writes migrations/*.sql
+//   node --experimental-strip-types scripts/gen-migrations.mjs --check  exits 1 if the files drifted
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { READ_SCHEMA_STATEMENTS, SESSION_COLUMNS, AUTH_SCHEMA_STATEMENTS } from '../src/d1-schema.ts';
+import { LINEAGE_SCHEMA_STATEMENTS } from '../../../src/lineage-schema.ts';
+import { createLaunchRate } from '../src/launch-rate.ts';
+import { PRODUCT_SCHEMA_STATEMENTS } from '../src/product-schema.ts';
+
+const join = list => list.map(s => s.trim().replace(/;$/, '') + ';').join('\n\n') + '\n';
+const files = {
+  '0001_core.sql': '-- Daidai core schema (generated; do not edit). Forward-only; applied once by `wrangler d1 migrations apply`.\n\n' + join([
+    ...READ_SCHEMA_STATEMENTS, ...LINEAGE_SCHEMA_STATEMENTS,
+    ...SESSION_COLUMNS.map(c => `ALTER TABLE viewer_sessions ADD COLUMN ${c}`),
+    ...AUTH_SCHEMA_STATEMENTS, createLaunchRate]),
+  '0002_product.sql': '-- Daidai product schema (generated; do not edit).\n\n' + join(PRODUCT_SCHEMA_STATEMENTS),
+};
+const check = process.argv.includes('--check');
+let drift = false;
+for (const [name, text] of Object.entries(files)) {
+  const path = fileURLToPath(new URL('../migrations/' + name, import.meta.url));
+  if (check) { if (!existsSync(path) || readFileSync(path, 'utf8').replace(/\r\n/g, '\n') !== text) { console.error('drift: ' + name); drift = true; } }
+  else writeFileSync(path, text);
+}
+if (check && drift) process.exit(1);
