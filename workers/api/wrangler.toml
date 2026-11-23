@@ -1,6 +1,6 @@
 # Daidai API Worker. Top-level config is LOCAL ONLY (closed by default).
-# P14 adds [env.staging] and [env.production]: NOT PROVISIONED. Account, database ids and host below are placeholders until the owner
-# approves the exact Cloudflare account, resource names, exposure and cost (ops/P14-APPROVAL-REQUESTS.md). Never run `wrangler deploy` before then.
+# P14 adds [env.staging] (unprovisioned) and [env.production] (the approved pilot: D1 daidai-pilot). Account, database ids and host below are placeholders until the owner
+# approves the exact Cloudflare account, resource names, exposure and cost (ops/P14-APPROVAL-REQUESTS.md). Deploy only with --env production.
 name = "daidai-api"
 main = "dist/worker.js"
 compatibility_date = "2024-11-01"
@@ -49,12 +49,12 @@ preview_urls = false
 [env.production.vars]
 DAIDAI_LAUNCH_MODE = "hosted"
 DAIDAI_ENV_PROFILE = "production"
-DAIDAI_ALLOWED_HOST = "REPLACE-after-approval.workers.dev"
+DAIDAI_ALLOWED_HOST = "daidai-api.delealufejoel.workers.dev"
 DAIDAI_AUDIENCE = "https://daidai-product-ometere.vercel.app"
 DAIDAI_DISTRIBUTED_RATE = "1"
 DAIDAI_FINANCIAL_DISPATCH = "disabled"
 [[env.production.d1_databases]]
 binding = "DB"
-database_name = "daidai-production"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_name = "daidai-pilot"
+database_id = "c86052c4-e2cf-4d82-9c06-c5815c2ae567"
 migrations_dir = "migrations"
