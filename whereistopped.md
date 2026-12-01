@@ -21,8 +21,18 @@ Branch: `p15-hosted-completion` (worktree `C:\Users\USER\Documents\Projects\daid
 
 - Web (typechecks, builds, p14 3/3, model 4/4, p105 5/5, full-stack journey 30/30 locally): wallet login (login/wallet-login.tsx, /api/session/wallet), hosted invoice form (payer wallet; recipient = signed-in wallet via __Host-daidai_wallet cookie), /api/agreement + AgreementPanel (both parties sign from their wallets), ObligationPanel (state, next action, decision history) on merchant detail and payer review. Hosted-only (DAIDAI_HOSTED_PRODUCT=1 on Vercel). NOT yet exercised in a real browser with a real wallet or against a deployed hosted Worker.
 
-## In progress
-- README rewrite, pilot approval packet, hackathon requirements matrix, owner deployment request.
+- Docs written: docs/SUBMISSION-MATRIX.md (from the official event page; Stablecoin Corridors track requires >=1 tagged mainnet Textile conversion and a payout to an outside recipient: NOT met), docs/PILOT-APPROVAL-PACKET.md, docs/DEPLOYMENT-REQUEST.md. Operator CLI gained wallet-add and wallet-revoke (dry-run by default). Standalone check: scripts/verify-decision-chain.mjs.
+- Journal split: product API imports only d1-journal-read.ts (import + read). Claim/handoff/confirm/resume live in d1-journal.ts and are NOT in the Worker bundle (bundle guard test strengthened in adversarial.test.ts, passes).
+
+## State at stop
+- Last verified before the split: h1 11/11, h2 5/5, h4 5/5, h5 2/2, h3 12/12, p14-hosted 4/4. After the split I only re-ran typecheck and the bundle guard; the full journal suites were started and then stopped, so RE-RUN them (h3, h5, h4, h2, h1, p14-hosted, p11, worker, composition).
+- CI (PR #2): an earlier run failed on the bundle guard (fixed by the split) and a schema-count test (fixed). Latest push not yet confirmed green; check PR #2.
+- README NOT rewritten yet. Nothing deployed. No financial action.
+
+## Next
+1. Re-run the suites above; check PR #2 CI; fix anything red.
+2. Rewrite README (evidence-first, honest status) and add docs index.
+3. Owner decisions: docs/DEPLOYMENT-REQUEST.md and docs/PILOT-APPROVAL-PACKET.md.
 - NOT built (needs provider URLs, Textile access, owner approval): claim/handoff/confirm routes, firm RFQ, live RPC readiness. The D1 journal supports them; they are not exposed.
 
 ## Next (in order)

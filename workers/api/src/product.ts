@@ -7,7 +7,7 @@ import { recoverTypedDataAddress, type Hex } from 'viem';
 import { authorizationMessage, authorizationPacket } from '../../../src/authorization.ts';
 import { verifyDecisionChain } from '../../../src/decision-chain.ts';
 import { listDecisions } from './d1-decisions.ts';
-import { D1ObligationJournal } from './d1-journal.ts';
+import { D1ObligationReader } from './d1-journal-read.ts';
 import type { D1Like } from './d1-schema.ts';
 
 type Row = { body: string; revision: number; id: string; tenant: string };
@@ -80,7 +80,7 @@ export async function product(db: D1Like, viewer: AuthenticatedViewer, raw: stri
     if (request.kind === 'obligation' || request.kind === 'obligation-import') {
       // Read the obligation as the journal derives it (and, explicitly, import the finished agreement into the journal).
       // Both named participants may read; nothing here can claim, sign, send or dispatch.
-      const journal = new D1ObligationJournal(db, { clock: () => now });
+      const journal = new D1ObligationReader(db, { clock: () => now });
       if (request.kind === 'obligation-import') {
         const rows = await db.prepare('SELECT role, signature FROM agreements WHERE tenant=? AND id=? AND revision=?').bind(found.tenant, rev.id, rev.revision).all<{ role: string; signature: string }>();
         const approval = rows.results.find(x => x.role === 'invoice approval')?.signature, consent = rows.results.find(x => x.role === 'recipient consent')?.signature;
