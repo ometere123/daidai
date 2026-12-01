@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { cookies } from 'next/headers';
 import { privateHeaders } from '../../../lib/app-gate';
 import { deriveProductShare, productCall } from '../../../lib/daidai-api';
 import { sameOrigin } from '../../../lib/origin';
-import { localProduct, productCookie } from '../../../lib/product';
+import { hostedProduct, localProduct, productCookie } from '../../../lib/product';
+import { isWalletAddress, readWalletAddress } from '../../../lib/wallet-cookie';
 import { cookieAttributes, readSessionToken } from '../../../lib/session';
 
 export const dynamic = 'force-dynamic';
@@ -13,6 +15,12 @@ function units(value: string): string {
   if (!/^(0|[1-9][0-9]{0,17})(\.[0-9]{1,6})?$/.test(value)) return '';
   const [whole, fraction = ''] = value.split('.');
   return (BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0'))).toString();
+}
+
+/** Hosted profile: the recipient is the signed-in merchant wallet and the payer approves; neither is taken from free-form input. */
+function hostedParties(payer: unknown, merchant: string | null) {
+  const p = typeof payer === 'string' ? payer.trim().toLowerCase() : '';
+  return { recipient: merchant ?? '', approver: p, payer: isWalletAddress(p) ? p : '' };
 }
 
 export async function POST(request: NextRequest) {
@@ -44,14 +52,22 @@ export async function POST(request: NextRequest) {
     response.cookies.set(productCookie, result?.kind === 'revision' ? code! : '', { ...cookieAttributes, maxAge: result?.kind === 'revision' ? 86400 : 0 });
     return response;
   }
+  if (kind === 'obligation-import') {
+    if (!/^[0-9a-f]{32}$/.test(id)) return reject(400);
+    const code = (await cookies()).get(productCookie)?.value;
+    const result = await productCall({ kind: 'obligation-import', id, ...(code ? { code } : {}) }, session);
+    if (result?.kind === 'denied') return reject(404);
+    return go(form.get('returnTo') === '/pay' ? '/pay' : '/invoices/' + id);
+  }
   if (kind !== 'save' && kind !== 'commit' && kind !== 'cancel' && kind !== 'share' && kind !== 'revoke') return reject(400);
   if (!/^[0-9a-f]{32}$/.test(id)) return reject(400);
   const expected = Number(form.get('expected'));
   const code = kind === 'share' && key ? deriveProductShare(id, key, session) : null;
   if (kind === 'share' && !code) return reject(400);
   const draft = kind === 'save' ? {
-    target: units(form.get('target') ?? ''), cap: units(form.get('cap') ?? ''), recipient: form.get('recipient'),
-    approver: form.get('approver'), expiry: Number(form.get('expiry')),
+    target: units(form.get('target') ?? ''), cap: units(form.get('cap') ?? ''), expiry: Number(form.get('expiry')),
+    ...(hostedProduct() ? hostedParties(form.get('payer'), await readWalletAddress())
+      : { recipient: form.get('recipient'), approver: form.get('approver') }),
   } : undefined;
   const result = await productCall({ kind, id, key, expected, draft, code }, session);
   if (result?.kind === 'denied') return reject(404);

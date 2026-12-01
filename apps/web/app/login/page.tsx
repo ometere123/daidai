@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { appEnabled } from '../../lib/app-gate';
 import { Wordmark } from '../ui';
+import { WalletLogin } from './wallet-login';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -14,6 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const failed = (await searchParams).e === '1';
   return <main id="main" style={{ maxWidth: 440, margin: '10vh auto', padding: 16, display: 'grid', gap: 16 }}>
     <Wordmark />
+    <WalletLogin />
     <form className="panel" method="post" action="/api/session" autoComplete="off">
       <h1 className="title">Sign in</h1>
       <p className="meta">Enter the invitation code you were given. Each code works once.</p>

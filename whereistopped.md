@@ -19,8 +19,10 @@ Branch: `p15-hosted-completion` (worktree `C:\Users\USER\Documents\Projects\daid
 
 - Product API: read-only `obligation` and explicit `obligation-import` (needs both signatures) return journal state, next action and the verifiable decision chain to the merchant and to the named payer (via share code). No claim/dispatch/sign operation exists in the product API. 2/2 tests (h5-obligation).
 
+- Web (typechecks, builds, p14 3/3, model 4/4, p105 5/5, full-stack journey 30/30 locally): wallet login (login/wallet-login.tsx, /api/session/wallet), hosted invoice form (payer wallet; recipient = signed-in wallet via __Host-daidai_wallet cookie), /api/agreement + AgreementPanel (both parties sign from their wallets), ObligationPanel (state, next action, decision history) on merchant detail and payer review. Hosted-only (DAIDAI_HOSTED_PRODUCT=1 on Vercel). NOT yet exercised in a real browser with a real wallet or against a deployed hosted Worker.
+
 ## In progress
-- Web: wallet login, agreement signing, obligation/activity views using the above. Then README, pilot packet, requirements matrix.
+- README rewrite, pilot approval packet, hackathon requirements matrix, owner deployment request.
 - NOT built (needs provider URLs, Textile access, owner approval): claim/handoff/confirm routes, firm RFQ, live RPC readiness. The D1 journal supports them; they are not exposed.
 
 ## Next (in order)

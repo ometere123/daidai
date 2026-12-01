@@ -4,6 +4,9 @@ import { localProduct } from '../../../../lib/product';
 import { productCall } from '../../../../lib/daidai-api';
 import { DraftForm, MutationButton, ProductError, Terms } from '../../product-ui';
 import { ShareFragment } from '../../share-fragment';
+import { hostedProduct } from '../../../../lib/product';
+import { AgreementPanel } from '../../agreement-panel';
+import { ObligationPanel } from '../../obligation-panel';
 
 export const dynamic = 'force-dynamic';
 export default async function MerchantInvoice({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ result?: string }> }) {
@@ -32,6 +35,10 @@ export default async function MerchantInvoice({ params, searchParams }: { params
       <MutationButton revision={revision} kind="share" label="Generate payment link" />
       <MutationButton revision={revision} kind="revoke" label="Revoke payment links" />
     </section>}
+    {hostedProduct() && revision.state === 'committed' && <>
+      <section className="panel product-panel"><h2>Agreement</h2><p>Both participants sign the exact committed terms from their own wallets. The payer approves; you give recipient consent.</p><AgreementPanel id={id} as="merchant" /></section>
+      <ObligationPanel id={id} token={token} returnTo={'/invoices/' + id} />
+    </>}
     {revision.state !== 'cancelled' && <MutationButton revision={revision} kind="cancel" label="Cancel invoice" />}
     <section className="panel product-panel"><h2>Settlement timeline</h2><p>Conversion · no finalized evidence</p><p>Recipient payout · no finalized evidence</p><strong>Not settled</strong></section>
     <section className="panel product-panel"><h2>Revision history</h2><ol>{history?.revisions.map(r => <li key={r.revision}>
