@@ -2,7 +2,8 @@ import {
   decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData,
   erc20Abi, parseAbi, parseAbiParameters, type Hex,
 } from 'viem';
-import { address, atomic, chain, check, reactor, type Invoice, type Quote, type Tx } from './invoice.ts';
+import { address, atomic, chain, check, reactor, type Invoice } from './invoice-core.ts';
+import type { Quote, Tx } from './invoice.ts';
 
 export const reactorAbi = parseAbi([
   'function execute((bytes order, bytes sig) order) payable',

@@ -1,7 +1,8 @@
 import { encodeFunctionData, erc20Abi, type Hex } from 'viem';
 import { isVerifiedAuthorization, type VerifiedAuthorization } from './authorization.ts';
 import { verified, type CeloReader, type FeeCeilings, type Settlement } from './celo.ts';
-import { address, atomic, check, commit, reactor, tag, type Invoice, type Tx } from './invoice.ts';
+import { address, atomic, check, commit, reactor, tag, type Invoice } from './invoice-core.ts';
+import type { Tx } from './invoice.ts';
 import { exactOutRequest, parseTextileQuote } from './textile.ts';
 
 export type FirmQuoteReader = (request: ReturnType<typeof exactOutRequest>) => Promise<unknown>;

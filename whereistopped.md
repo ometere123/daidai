@@ -12,11 +12,12 @@ Branch: `p15-hosted-completion` (worktree `C:\Users\USER\Documents\Projects\daid
 
 - H4: in-product agreement. Payer signs invoice approval (via share code), merchant signs recipient consent, both over the exact digest with audience; stored immutably in D1 table agreements (migration 0004). 5/5 tests (h4-agreement).
 
+- H3: hosted D1 obligation journal (workers/api/src/d1-journal.ts, shared src/journal-core.ts, migration 0005). Claim = one db.batch (attempt, nonce reservation, reviewed envelope, event). 9/9 tests (h3-d1-journal): atomic rollback, 8-way concurrent claim yields one, tenant isolation, crash/restart across Miniflare restarts, unknown outcome, not-final pending, interruption recovery to SETTLED, tamper/reorg/expiry blocks. Settlement path (settlement-review, textile) made Worker-safe (no node:sqlite import).
+
 ## In progress
-- H3: D1 obligation journal.
+- Wire journal into Worker routes behind an execution gate (default off); hash-chained decision records.
 
 ## Next (in order)
-3. H3 D1 obligation journal: claim = one `db.batch` (attempt, event, taker nonce, reviewed envelope); inspect, confirm, resume; tests incl. concurrency and restart.
 4. Hash-chained persistent decision records; activity and agent views.
 5. Web: wallet login page and route handlers; ops CLI `wallet-add`.
 6. README, pilot approval packet, hackathon requirements matrix.

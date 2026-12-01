@@ -9,6 +9,7 @@ import { createLaunchRate } from '../src/launch-rate.ts';
 import { PRODUCT_SCHEMA_STATEMENTS } from '../src/product-schema.ts';
 import { WALLET_SCHEMA_STATEMENTS } from '../src/wallet-schema.ts';
 import { AGREEMENT_SCHEMA_STATEMENTS } from '../src/agreement-schema.ts';
+import { JOURNAL_SCHEMA_STATEMENTS } from '../../../src/journal-core.ts';
 
 const join = list => list.map(s => s.trim().replace(/;$/, '') + ';').join('\n\n') + '\n';
 const files = {
@@ -19,6 +20,7 @@ const files = {
   '0002_product.sql': '-- Daidai product schema (generated; do not edit).\n\n' + join(PRODUCT_SCHEMA_STATEMENTS),
   '0003_wallet_auth.sql': '-- Daidai wallet sign-in schema (generated; do not edit).\n\n' + join(WALLET_SCHEMA_STATEMENTS),
   '0004_agreements.sql': '-- Daidai in-product agreement schema (generated; do not edit).\n\n' + join(AGREEMENT_SCHEMA_STATEMENTS),
+  '0005_journal.sql': '-- Daidai hosted obligation journal schema (generated; do not edit).\n\n' + join(JOURNAL_SCHEMA_STATEMENTS),
 };
 const check = process.argv.includes('--check');
 let drift = false;
