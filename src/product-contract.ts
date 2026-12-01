@@ -40,6 +40,8 @@ export type ProductRequest =
   | { kind: 'share'; id: string; code: string }
   | { kind: 'agreement-terms'; id: string; code?: string }
   | { kind: 'agree'; id: string; signature: string; code?: string }
+  | { kind: 'obligation'; id: string; code?: string }
+  | { kind: 'obligation-import'; id: string; code?: string }
   | { kind: 'save'; id: string; key: string; expected: number; draft: Draft }
   | { kind: 'commit' | 'cancel'; id: string; key: string; expected: number };
 
@@ -51,10 +53,10 @@ export function parseProduct(value: unknown): ProductRequest | null {
   if (!matches(v.id, productId)) return null;
   const id = v.id;
   if (v.kind === 'detail' || v.kind === 'revoke') return { kind: v.kind, id } as const;
-  if (v.kind === 'agreement-terms' || v.kind === 'agree') {
+  if (v.kind === 'agreement-terms' || v.kind === 'agree' || v.kind === 'obligation' || v.kind === 'obligation-import') {
     if (v.code !== undefined && !matches(v.code, shareCode)) return null;
     const code = v.code === undefined ? {} : { code: v.code as string };
-    if (v.kind === 'agreement-terms') return { kind: v.kind, id, ...code } as const;
+    if (v.kind === 'agreement-terms' || v.kind === 'obligation' || v.kind === 'obligation-import') return { kind: v.kind, id, ...code } as const;
     return matches(v.signature, /^0x[0-9a-fA-F]{130}$/) ? { kind: v.kind, id, signature: v.signature, ...code } as const : null;
   }
   if (v.kind === 'share') return matches(v.code, shareCode) ? { kind: v.kind, id, code: v.code } as const : null;
@@ -63,17 +65,25 @@ export function parseProduct(value: unknown): ProductRequest | null {
   const draft = parseDraft(v.draft);
   return draft ? { kind: v.kind, id, key: v.key, expected: v.expected, draft } as const : null;
 }
+export type DecisionView = Readonly<{ seq: number; rule: string; decision: string; reason: string; nextAction: string; evidenceSource: string; observedAtMs: number; hash: string; prevHash: string; attemptId: string | null }>;
+export type ObligationView = Readonly<{ state: string; nextAction: string; reason: string; conversionHash: string | null; payoutHash: string | null; chainOk: boolean; decisions: readonly DecisionView[] }>;
 export function parseProductReply(value: unknown) {
   const v = obj(value);
-  if (v.version !== 'p11.v1' || !['list','history','revision','shared','revoked','denied','invalid','conflict','unavailable','agreement','agreed'].includes(String(v.kind))) return null;
-  const kind = v.kind as 'list'|'history'|'revision'|'shared'|'revoked'|'denied'|'invalid'|'conflict'|'unavailable'|'agreement'|'agreed';
+  if (v.version !== 'p11.v1' || !['list','history','revision','shared','revoked','denied','invalid','conflict','unavailable','agreement','agreed','obligation'].includes(String(v.kind))) return null;
+  const kind = v.kind as 'list'|'history'|'revision'|'shared'|'revoked'|'denied'|'invalid'|'conflict'|'unavailable'|'agreement'|'agreed'|'obligation';
   if (!Array.isArray(v.revisions) || v.revisions.length > 100 || typeof v.merchant !== 'boolean') return null;
   const revisions = v.revisions.map(parseRevision);
   if (!revisions.every((r): r is Revision => r !== null)) return null;
-  const single = kind === 'revision' || kind === 'agreement' || kind === 'agreed';
-  if (['list','history','revision','agreement','agreed'].includes(kind) ? single && revisions.length !== 1 : revisions.length !== 0) return null;
+  const single = kind === 'revision' || kind === 'agreement' || kind === 'agreed' || kind === 'obligation';
+  if (['list','history','revision','agreement','agreed','obligation'].includes(kind) ? single && revisions.length !== 1 : revisions.length !== 0) return null;
   const a = v.agreement === undefined ? undefined : obj(v.agreement);
   if (a && ((a.role !== 'invoice approval' && a.role !== 'recipient consent') || typeof a.approval !== 'boolean' || typeof a.consent !== 'boolean' ||
       (a.typedData !== null && typeof a.typedData !== 'object'))) return null;
-  return { kind, revisions, merchant: v.merchant, ...(a ? { agreement: a as { role: 'invoice approval' | 'recipient consent'; approval: boolean; consent: boolean; typedData: Record<string, unknown> | null } } : {}) };
+  const ob = v.obligation === undefined ? undefined : obj(v.obligation);
+  if (ob) {
+    const ds = ob.decisions;
+    if (typeof ob.state !== 'string' || typeof ob.nextAction !== 'string' || typeof ob.reason !== 'string' || typeof ob.chainOk !== 'boolean' ||
+        !Array.isArray(ds) || ds.length > 200 || !ds.every(d => { const x = obj(d); return integer(x.seq) && ['rule', 'decision', 'reason', 'nextAction', 'evidenceSource', 'hash', 'prevHash'].every(k => typeof x[k] === 'string') && integer(x.observedAtMs); })) return null;
+  }
+  return { kind, revisions, merchant: v.merchant, ...(ob ? { obligation: ob as unknown as ObligationView } : {}), ...(a ? { agreement: a as { role: 'invoice approval' | 'recipient consent'; approval: boolean; consent: boolean; typedData: Record<string, unknown> | null } } : {}) };
 }

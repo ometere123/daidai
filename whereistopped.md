@@ -17,8 +17,11 @@ Branch: `p15-hosted-completion` (worktree `C:\Users\USER\Documents\Projects\daid
 - Decisions: persistent hash-chained agent decisions (src/decision-chain.ts, workers/api/src/d1-decisions.ts, migration 0006), recorded automatically by the D1 journal at import, claim, refusal, handoff, unknown, confirm, resume, settlement. Tests H3-10..12: full recovery history reads back as a verifiable 10-record chain; edit/remove/reorder detected; triggers block update/delete; concurrent appends cannot fork. The chain is tamper-evident, NOT signed by the registered agent key.
 - PR: https://github.com/ometere123/daidai/pull/2 (draft, base main).
 
+- Product API: read-only `obligation` and explicit `obligation-import` (needs both signatures) return journal state, next action and the verifiable decision chain to the merchant and to the named payer (via share code). No claim/dispatch/sign operation exists in the product API. 2/2 tests (h5-obligation).
+
 ## In progress
-- Wire journal into Worker routes behind an execution gate (default off), then web pages.
+- Web: wallet login, agreement signing, obligation/activity views using the above. Then README, pilot packet, requirements matrix.
+- NOT built (needs provider URLs, Textile access, owner approval): claim/handoff/confirm routes, firm RFQ, live RPC readiness. The D1 journal supports them; they are not exposed.
 
 ## Next (in order)
 4. Hash-chained persistent decision records; activity and agent views.

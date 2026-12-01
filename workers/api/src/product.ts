@@ -5,6 +5,9 @@ import type { AuthenticatedViewer } from '../../../src/viewer-access.ts';
 import { sha256Hex } from '../../../src/service-auth.ts';
 import { recoverTypedDataAddress, type Hex } from 'viem';
 import { authorizationMessage, authorizationPacket } from '../../../src/authorization.ts';
+import { verifyDecisionChain } from '../../../src/decision-chain.ts';
+import { listDecisions } from './d1-decisions.ts';
+import { D1ObligationJournal } from './d1-journal.ts';
 import type { D1Like } from './d1-schema.ts';
 
 type Row = { body: string; revision: number; id: string; tenant: string };
@@ -33,8 +36,8 @@ export async function product(db: D1Like, viewer: AuthenticatedViewer, raw: stri
   const { tenantId: tenant, viewerId: owner } = viewer;
   let request;
   try { request = parseProduct(JSON.parse(raw)); } catch { /* invalid wire */ }
-  const reply = (kind: string, revisions: Revision[] = [], merchant = false, agreement?: Record<string, unknown>) => {
-    const wire = { version: 'p11.v1', kind, merchant, revisions, ...(agreement ? { agreement } : {}) };
+  const reply = (kind: string, revisions: Revision[] = [], merchant = false, agreement?: Record<string, unknown>, obligation?: Record<string, unknown>) => {
+    const wire = { version: 'p11.v1', kind, merchant, revisions, ...(agreement ? { agreement } : {}), ...(obligation ? { obligation } : {}) };
     if (!parseProductReply(wire)) throw Error('invalid product response');
     return wire;
   };
@@ -50,7 +53,7 @@ export async function product(db: D1Like, viewer: AuthenticatedViewer, raw: stri
     if (r?.payer && r.payer !== owner) return reply('denied');
     return r?.state === 'committed' && r.expiry > now ? reply('revision', [r]) : reply('denied');
   }
-  if (request.kind === 'agreement-terms' || request.kind === 'agree') {
+  if (request.kind === 'agreement-terms' || request.kind === 'agree' || request.kind === 'obligation' || request.kind === 'obligation-import') {
     // H4. Hosted only. The merchant reaches the revision by owning it; the payer reaches it only through a live share code,
     // and in both cases only the wallet named in the committed invoice can obtain terms or add its signature.
     if (!opts.hosted || !opts.audience) return reply('invalid');
@@ -74,6 +77,27 @@ export async function product(db: D1Like, viewer: AuthenticatedViewer, raw: stri
       return { approval: rows.results.some(x => x.role === 'invoice approval'), consent: rows.results.some(x => x.role === 'recipient consent') };
     };
     const asMerchant = role === 'recipient consent';
+    if (request.kind === 'obligation' || request.kind === 'obligation-import') {
+      // Read the obligation as the journal derives it (and, explicitly, import the finished agreement into the journal).
+      // Both named participants may read; nothing here can claim, sign, send or dispatch.
+      const journal = new D1ObligationJournal(db, { clock: () => now });
+      if (request.kind === 'obligation-import') {
+        const rows = await db.prepare('SELECT role, signature FROM agreements WHERE tenant=? AND id=? AND revision=?').bind(found.tenant, rev.id, rev.revision).all<{ role: string; signature: string }>();
+        const approval = rows.results.find(x => x.role === 'invoice approval')?.signature, consent = rows.results.find(x => x.role === 'recipient consent')?.signature;
+        if (!approval || !consent) return reply('conflict');
+        try { await journal.importAgreement({ tenantId: found.tenant, invoice, origin: opts.audience, signatures: { approval: approval as Hex, consent: consent as Hex } }); }
+        catch { return reply('conflict'); }
+      }
+      let state;
+      try { state = await journal.inspect(found.tenant, rev.id); } catch { return reply('conflict'); }
+      const decisions = await listDecisions(db, found.tenant, rev.id);
+      return reply('obligation', [rev], asMerchant, undefined, {
+        state: state.state, nextAction: state.nextAction, reason: state.reason, conversionHash: state.conversion?.hash ?? null, payoutHash: state.payout?.hash ?? null,
+        chainOk: verifyDecisionChain(decisions).ok,
+        decisions: decisions.map(d => ({ seq: d.seq, rule: d.rule, decision: d.decision, reason: d.reason, nextAction: d.nextAction, evidenceSource: d.evidenceSource,
+          observedAtMs: d.observedAtMs, hash: d.hash, prevHash: d.prevHash, attemptId: d.attemptId })),
+      });
+    }
     if (request.kind === 'agreement-terms') {
       const typedData = JSON.parse(authorizationPacket(invoice, committed, role, opts.audience).typedData);
       return reply('agreement', [rev], asMerchant, { role, typedData, ...await signed() });
