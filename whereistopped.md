@@ -10,11 +10,12 @@ Branch: `p15-hosted-completion` (worktree `C:\Users\USER\Documents\Projects\daid
 ## Done (cont.)
 - H2: hosted mode binds payer as taker (digest includes payer), recipient = authenticated wallet, approver = payer; only the named payer wallet can redeem a share. 5/5 tests (h2-payer-binding).
 
+- H4: in-product agreement. Payer signs invoice approval (via share code), merchant signs recipient consent, both over the exact digest with audience; stored immutably in D1 table agreements (migration 0004). 5/5 tests (h4-agreement).
+
 ## In progress
-- H4: in-product agreement signatures.
+- H3: D1 obligation journal.
 
 ## Next (in order)
-2. H4 in-product agreement signatures (approver = payer, consent = merchant), stored in D1.
 3. H3 D1 obligation journal: claim = one `db.batch` (attempt, event, taker nonce, reviewed envelope); inspect, confirm, resume; tests incl. concurrency and restart.
 4. Hash-chained persistent decision records; activity and agent views.
 5. Web: wallet login page and route handlers; ops CLI `wallet-add`.

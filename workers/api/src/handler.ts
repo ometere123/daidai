@@ -234,7 +234,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
       const viewer = await authenticateViewer(d1SessionAuthenticator(db), parsed.viewerToken, nowMs);
       if (!viewer) return fail('not-found-or-forbidden');
       if (parsed.route === 'product') {
-        const result = await product(db, viewer, body, nowMs, { hosted: deps.hosted === true });
+        const result = await product(db, viewer, body, nowMs, { hosted: deps.hosted === true, audience: deps.audience });
         const status = result.kind === 'denied' ? 404 : result.kind === 'conflict' ? 409 : result.kind === 'invalid' ? 400 : 200;
         return new Response(JSON.stringify(result), { status, headers: responseHeaders });
       }
