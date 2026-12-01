@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 export async function exerciseProduct({ browser, base, invitations, check, serviceSecret }) {
   let calls = 0;
   const createContext = async () => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const [vw, vh] = (process.env.DAIDAI_P15_VIEWPORT ?? '390x844').split('x').map(Number);
+    const ctx = await browser.newContext({ viewport: { width: vw, height: vh } });
     await ctx.exposeFunction('__recordProductWalletCall', () => { calls++; });
     await ctx.addInitScript(() => {
       window.ethereum = { async request() { await window.__recordProductWalletCall(); throw Error('No wallet in product test'); } };
@@ -18,6 +19,8 @@ export async function exerciseProduct({ browser, base, invitations, check, servi
     await Promise.all([page.waitForURL('**/invoices'), page.locator('button[type=submit]').click()]);
   };
   const body = page => page.locator('body').innerText();
+  const shotDir = process.env.DAIDAI_P15_SHOTS;
+  const shot = async (page, name) => { if (shotDir) { const { mkdirSync } = await import('node:fs'); mkdirSync(shotDir, { recursive: true }); await page.screenshot({ path: shotDir + '/' + name + '.png', fullPage: true }); } };
   const submit = async (page, label) => {
     const response = page.waitForResponse(r => r.url().endsWith('/api/product') && r.request().method() === 'POST');
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -28,12 +31,14 @@ export async function exerciseProduct({ browser, base, invitations, check, servi
   try {
     await login(m, invitations['demo-viewer'][2]);
     await m.goto(base + '/invoices');
+    await shot(m, 'app-invoices-empty');
     check('P11 merchant arrives at an empty isolated workspace', /No merchant invoices yet/.test(await body(m)));
     await m.getByRole('link', { name: 'New invoice', exact: true }).click();
     await m.getByLabel('Exact recipient amount (cNGN)').fill('1500');
     await m.getByLabel('Maximum all-in debit (USDt)').fill('1.20');
     await m.getByLabel('Recipient wallet').fill('0x' + '12'.repeat(20));
     await m.getByLabel('Invoice approver wallet').fill('0x' + '34'.repeat(20));
+    await shot(m, 'app-new-invoice');
     const created = await submit(m, 'Create draft');
     assert.equal(created.status(), 303, 'create draft must redirect');
     const location = await created.headerValue('location');
@@ -47,6 +52,7 @@ export async function exerciseProduct({ browser, base, invitations, check, servi
     await m.getByText(/Revision 2 · draft/).waitFor();
     const committed = await submit(m, 'Commit invoice terms');
     await m.getByText('Committed · awaiting approvals').waitFor();
+    await shot(m, 'app-invoice-committed');
     check('P11 commitment appends an immutable third revision', committed.status() === 303 &&
       /Revision 3 · committed/.test(await body(m)) && /Revision 1 · draft/.test(await body(m)));
 
@@ -66,6 +72,7 @@ export async function exerciseProduct({ browser, base, invitations, check, servi
     await p.goto(new URL(href, base).href);
     const opened = await submit(p, 'Review shared invoice');
     await p.getByRole('heading', { name: 'Committed invoice' }).waitFor();
+    await shot(p, 'app-payer-review');
     const payerBody = await body(p);
     check('P11 payer sees the scoped commitment and honest quote unavailability', opened.status() === 303 &&
       /1500 cNGN/.test(payerBody) && /Quote unavailable/.test(payerBody) && /recipient consent are outstanding/.test(payerBody));
@@ -84,6 +91,7 @@ export async function exerciseProduct({ browser, base, invitations, check, servi
     check('P11 revoked capability immediately loses access', !(await p.getByRole('heading', { name: 'Committed invoice' }).count()));
 
     await m.goto(base + '/activity');
+    await shot(m, 'app-activity');
     check('P13 activity uses the authorized projection and identifies evidence gaps', /Settlement activity/.test(await body(m)) &&
       /Not settled/.test(await body(m)) && !(await body(m)).includes('Demo workspace'));
     await m.goto(invoice.href);

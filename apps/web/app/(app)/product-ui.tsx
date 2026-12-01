@@ -30,7 +30,7 @@ export function DraftForm({ id, revision }: { id: string; revision?: Revision })
       <option value={Date.now() + 86400000}>24 hours from opening this page</option>
       <option value={Date.now() + 30 * 86400000}>30 days from opening this page</option>
     </select></label>
-    <div><button className="btn" type="submit">{revision ? 'Save new revision' : 'Create draft'}</button></div>
+    <div><button className="btn primary" type="submit">{revision ? 'Save new revision' : 'Create draft'}</button></div>
   </form>;
 }
 
@@ -40,7 +40,7 @@ export function MutationButton({ revision, kind, label }: { revision: Revision; 
     <input type="hidden" name="kind" value={kind} />
     <input type="hidden" name="expected" value={revision.revision} />
     <input type="hidden" name="key" value={randomBytes(16).toString('hex')} />
-    <button className="btn" type="submit">{label}</button>
+    <button className={'btn' + (kind === 'commit' || kind === 'share' ? ' primary' : '')} type="submit">{label}</button>
   </form>;
 }
 

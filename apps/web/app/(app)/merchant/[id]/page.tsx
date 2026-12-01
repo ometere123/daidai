@@ -17,7 +17,7 @@ export default async function MerchantInvoice({ params, searchParams }: { params
   const expired = revision.expiry <= Date.now();
   const { result } = await searchParams;
   return <>
-    <a href="/invoices">Merchant workspace</a>
+    <a className="crumb" href="/invoices">Merchant workspace</a>
     <h1 className="title">Invoice terms</h1>
     <ProductError result={result} />
     <section className="panel product-panel"><h2>{revision.state === 'cancelled' ? 'Cancelled' : expired ? 'Expired' : revision.state === 'draft' ? 'Draft' : 'Committed · awaiting approvals'}</h2>
@@ -29,10 +29,12 @@ export default async function MerchantInvoice({ params, searchParams }: { params
     {revision.state === 'committed' && !expired && <section className="panel product-panel">
       <h2>Payment instructions</h2><p>Share with an authenticated payer. Links expire within 24 hours and grant invoice review only.</p>
       <ShareFragment merchant />
-      <MutationButton revision={revision} kind="share" label="Generate payment link" />
-      <MutationButton revision={revision} kind="revoke" label="Revoke payment links" />
+      <div className="action-row">
+        <MutationButton revision={revision} kind="share" label="Generate payment link" />
+        <MutationButton revision={revision} kind="revoke" label="Revoke payment links" />
+      </div>
     </section>}
-    {revision.state !== 'cancelled' && <MutationButton revision={revision} kind="cancel" label="Cancel invoice" />}
+    {revision.state !== 'cancelled' && <div className="action-row cancel-row"><MutationButton revision={revision} kind="cancel" label="Cancel invoice" /><p className="meta">Cancelling appends a final revision. Committed terms and history are kept.</p></div>}
     <section className="panel product-panel"><h2>Settlement timeline</h2><p>Conversion · no finalized evidence</p><p>Recipient payout · no finalized evidence</p><strong>Not settled</strong></section>
     <section className="panel product-panel"><h2>Revision history</h2><ol>{history?.revisions.map(r => <li key={r.revision}>
       Revision {r.revision} · {r.state} · <time dateTime={new Date(r.at).toISOString()}>{new Date(r.at).toISOString()}</time>

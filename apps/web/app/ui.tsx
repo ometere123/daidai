@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { formatNumber, type Token } from './model';
 
-/** The Daidai wordmark: Schibsted 600, the dots of both i's replaced by level brass diamonds. */
+/** The Daidai wordmark: Instrument Serif, the dots of both i's replaced by small square marks (style.md section 7). */
 export function Wordmark({ onInk = false, className = '' }: { onInk?: boolean; className?: string }) {
   const i = <span className="wm-i" aria-hidden="true">ı<span className="wm-dot" /></span>;
   return <span className={'wordmark' + (onInk ? ' on-ink' : '') + (className ? ' ' + className : '')}>

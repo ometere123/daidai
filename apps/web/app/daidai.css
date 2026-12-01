@@ -1,38 +1,45 @@
 @import "tailwindcss";
 
-/* ------------------------------------------------------------------ Ink and Brass tokens (P09C §4–5) */
+/* ------------------------------------------------------------------ The Ledger tokens (see apps/web/style.md) */
 @theme {
-  --color-paper: #F6F6F2;
-  --color-surface: #FFFFFF;
-  --color-well: #ECEDE7;
-  --color-rule: #D9DBD3;
-  --color-ink: #0F1B26;
-  --color-ink-hover: #1F2C38;
-  --color-ink-muted: #56616B;
-  --color-on-ink-muted: #B9C0C6;
-  --color-brass: #C9A24E;
-  --color-brass-deep: #B08433;
-  --color-brass-text: #7F5C14;
-  --color-settled: #1E7047;
+  --color-paper: #F1EDE2;
+  --color-surface: #FAF8F1;
+  --color-well: #E7E2D3;
+  --color-rule: #CBC4AF;
+  --color-ink: #16140F;
+  --color-ink-hover: #2B281F;
+  --color-ink-muted: #5C5747;
+  --color-on-ink-muted: #BDB6A2;
+  --color-mark: #F2D230;
+  --color-mark-deep: #C9A800;
+  /* Legacy names kept as aliases so existing components inherit the new identity (style.md section 4). */
+  --color-brass: #F2D230;
+  --color-brass-deep: #C9A800;
+  --color-brass-text: #16140F;
+  --color-settled: #1F5A3A;
   --color-error: #B4321F;
-  --color-warning: #A8460A;
+  --color-warning: #8F5200;
   --color-recon: #2E4A66;
-  --color-hatch: #9AA3AB;
+  --color-hatch: #9A927B;
   --color-demo: #5E3FBE;
-  --color-demo-tint: #F1EDFB;
+  --color-demo-tint: #F0ECF9;
 
-  --font-sans: "Schibsted Grotesk Variable", "Daidai Fallback", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Instrument Serif", "Times New Roman", serif;
+  --font-sans: "Instrument Sans Variable", "Daidai Fallback", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  --radius-control: 8px;
-  --radius-panel: 12px;
-  --radius-sheet: 16px;
-  --shadow-sheet: 0 12px 32px rgb(15 27 38 / .18);
+  --radius-control: 2px;
+  --radius-panel: 2px;
+  --radius-sheet: 4px;
+  --shadow-sheet: 0 24px 48px -24px rgb(22 20 15 / .35);
   --ease-out-quint: cubic-bezier(.23, 1, .32, 1);
   --ease-in-out: cubic-bezier(.77, 0, .175, 1);
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --space-6: 32px; --space-7: 48px; --space-8: 64px; --space-9: 96px; --space-10: 128px;
 }
 
-/* Size-adjusted Arial fallback so the swap to Schibsted doesn't shift layout. */
+/* Size-adjusted Arial fallback so the swap to Instrument Sans doesn't shift layout. */
 @font-face { font-family: "Daidai Fallback"; src: local("Arial"); size-adjust: 100.5%; ascent-override: 96%; descent-override: 25%; }
 
 :root {
@@ -62,7 +69,7 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
-:focus-visible { outline: 2px solid var(--color-brass-deep); outline-offset: 2px; border-radius: 4px; }
+:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 3px; border-radius: 2px; box-shadow: 0 0 0 6px var(--color-mark); }
 #main:focus, main h1:focus { outline: none; }
 
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -70,15 +77,15 @@ button:disabled { cursor: not-allowed; }
 .skip:focus { top: 8px; }
 
 /* ------------------------------------------------------------------ type roles */
-.title { font-size: 1.625rem; line-height: 2rem; font-weight: 600; letter-spacing: -0.015em; }
-.heading { font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; }
+.title { font-family: var(--font-display); font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1.05; font-weight: 400; letter-spacing: -0.02em; }
+.heading { font-size: 1.25rem; line-height: 1.5rem; font-weight: 600; letter-spacing: -0.005em; }
 .label { font-size: .875rem; line-height: 1.25rem; font-weight: 500; }
 .meta { font-size: .8125rem; line-height: 1.125rem; color: var(--color-ink-muted); }
 .small { font-size: .8125rem; line-height: 1.125rem; }
 .muted { color: var(--color-ink-muted); }
-.mono { font-family: var(--font-mono); font-size: .8125rem; line-height: 1.25rem; letter-spacing: 0; }
+.mono { font-family: var(--font-mono); font-size: .8125rem; line-height: 1.25rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .nowrap { white-space: nowrap; }
-/* Schibsted's tabular comma and period are figure-width (the old "150 , 000" bug), so tabular figures are
+/* Proportional figures are used in amounts (a tabular face once rendered "150 , 000"), so tabular figures are
    not used anywhere; stacked columns are right-aligned with proportional lining figures instead. */
 .tnum { font-variant-numeric: lining-nums proportional-nums; }
 .text-error { color: var(--color-error); }
@@ -97,15 +104,16 @@ button:disabled { cursor: not-allowed; }
 @media (min-width: 1024px) { .display-amount { font-size: 3.5rem; line-height: 3.5rem; } }
 
 /* ------------------------------------------------------------------ brand */
-.wordmark { display: inline-flex; align-items: baseline; font-weight: 600; font-size: 1.5rem; line-height: 1; letter-spacing: -0.03em;
-  font-variant-ligatures: none; color: var(--color-ink); --wm-dot: var(--color-brass-deep); }
+.wordmark { display: inline-flex; align-items: baseline; font-family: var(--font-display); font-weight: 400; font-size: 1.75rem; line-height: 1; letter-spacing: -0.01em;
+  font-variant-ligatures: none; color: var(--color-ink); --wm-dot: var(--color-mark); }
 .wordmark.on-ink { color: var(--color-paper); --wm-dot: var(--color-brass); }
 .wm-i { position: relative; display: inline-block; }
-.wm-dot { position: absolute; left: 50%; top: -.02em; width: .2em; height: .2em; background: var(--wm-dot); transform: translateX(-50%) rotate(45deg); }
+.wm-dot { position: absolute; left: 50%; top: .13em; width: .13em; height: .13em; background: var(--wm-dot); box-shadow: 0 0 0 1px var(--color-ink); transform: translateX(-50%); }
+.wordmark.on-ink .wm-dot { box-shadow: none; }
 
 .plumb-bob { flex: none; overflow: visible; }
 .plumb-bob .pb-line { stroke: var(--color-ink); stroke-width: 1.25; }
-.plumb-bob .pb-weight { fill: var(--color-brass-deep); }
+.plumb-bob .pb-weight { fill: var(--color-mark); stroke: var(--color-ink); stroke-width: 1; }
 .plumb-bob .pb-base { stroke: var(--color-ink); stroke-width: 1.75; stroke-linecap: round; }
 .plumb-bob.on-ink .pb-line, .plumb-bob.on-ink .pb-base { stroke: var(--color-paper); }
 .plumb-bob.on-ink .pb-weight { fill: var(--color-brass); }
@@ -124,19 +132,19 @@ button:disabled { cursor: not-allowed; }
 
 /* ------------------------------------------------------------------ buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px;
-  border-radius: var(--radius-control); border: 1px solid transparent; font-size: .9375rem; font-weight: 600; line-height: 1.25rem;
-  text-decoration: none; transition: background-color 150ms ease-out, transform 100ms ease-out; white-space: nowrap; }
-.btn:active:not(:disabled) { transform: scale(.98); }
+  border-radius: var(--radius-control); border: 1px solid var(--color-ink); font-size: .9375rem; font-weight: 600; line-height: 1.25rem;
+  text-decoration: none; transition: background-color 140ms var(--ease-out-quint), color 140ms var(--ease-out-quint), transform 100ms var(--ease-out-quint); white-space: nowrap; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
 .btn.primary { background: var(--color-ink); color: var(--color-paper); }
 .btn.primary .amt-u { color: var(--color-on-ink-muted); }
-.btn.secondary { background: var(--color-paper); border-color: var(--color-rule); color: var(--color-ink); }
+.btn.secondary { background: transparent; border-color: var(--color-ink); color: var(--color-ink); }
 .btn:disabled { opacity: .55; }
 .btn.compact { min-height: 40px; padding: 0 12px; }
 .btn.block { width: 100%; }
 .small-btn { min-height: 44px; font-size: .875rem; white-space: normal; text-align: left; }
 @media (hover: hover) and (pointer: fine) {
-  .btn.primary:hover:not(:disabled) { background: var(--color-ink-hover); }
-  .btn.secondary:hover:not(:disabled) { background: var(--color-well); }
+  .btn.primary:hover:not(:disabled) { background: var(--color-mark); color: var(--color-ink); }
+  .btn.secondary:hover:not(:disabled) { background: var(--color-mark); }
   .quiet:hover { text-decoration: underline; }
 }
 @media (min-width: 1024px) { .btn { min-height: 44px; } }
@@ -325,8 +333,8 @@ button:disabled { cursor: not-allowed; }
 .done-body { padding: 0 16px 16px 38px; display: grid; gap: 8px; justify-items: start; }
 .limit-row.editing { padding: 16px; }
 .field { display: grid; gap: 6px; }
-.input-wrap { display: flex; align-items: center; min-height: 48px; background: var(--color-well); border: 1px solid transparent; border-radius: var(--radius-control); }
-.input-wrap:focus-within { border-color: var(--color-ink); }
+.input-wrap { display: flex; align-items: center; min-height: 48px; background: var(--color-surface); border: 1px solid var(--color-ink-muted); border-radius: var(--radius-control); }
+.input-wrap:focus-within { border-color: var(--color-ink); box-shadow: 0 0 0 3px var(--color-mark); }
 .input-wrap.invalid { border-color: var(--color-error); }
 .input-wrap input { flex: 1; min-width: 0; height: 46px; border: 0; background: none; padding: 0 14px; font-size: 1rem; outline: none; }
 .suffix { padding-right: 14px; color: var(--color-ink-muted); font-weight: 500; font-size: .875rem; }
@@ -567,13 +575,13 @@ button:disabled { cursor: not-allowed; }
 
 
 /* P11 invoice workspace */
-.product-panel h2 { font-weight: 600; font-size: 1.125rem; }
+.product-panel h2 { font-family: var(--font-display); font-weight: 400; font-size: 1.75rem; line-height: 1.1; letter-spacing: -0.01em; }
 .product-panel form { max-width: 34rem; }
 .product-panel label { font-size: .875rem; font-weight: 500; }
 .product-panel label :is(input, select) {
   width: 100%; min-height: 44px; margin: 4px 0;
-  border: 1px solid var(--color-rule); border-radius: var(--radius-control);
-  background: var(--color-paper); padding: 8px 12px;
+  border: 1px solid var(--color-ink-muted); border-radius: var(--radius-control);
+  background: var(--color-surface); padding: 8px 12px;
 }
 .product-panel dl { display: grid; gap: 6px 18px; }
 .product-panel dt { color: var(--color-ink-muted); }
