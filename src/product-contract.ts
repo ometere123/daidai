@@ -7,7 +7,8 @@ const integer = (v: unknown): v is number => typeof v === 'number' && Number.isS
 const obj = (v: unknown): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const matches = (v: unknown, re: RegExp): v is string => typeof v === 'string' && re.test(v);
 
-export type Draft = { recipient: string; approver: string; target: string; cap: string; expiry: number };
+/** `payer` is the wallet that will fund the invoice (the Textile taker). Absent only on qualification-mode and legacy revisions. */
+export type Draft = { recipient: string; approver: string; target: string; cap: string; expiry: number; payer?: string };
 export type Revision = Draft & { id: string; revision: number; state: 'draft' | 'committed' | 'cancelled'; digest: string | null; at: number };
 
 export function parseDraft(value: unknown): Draft | null {
@@ -16,7 +17,11 @@ export function parseDraft(value: unknown): Draft | null {
       typeof v.recipient !== 'string' || typeof v.approver !== 'string') return null;
   try {
     if (atomic(v.target) === 0n || atomic(v.cap) === 0n) return null;
-    return { target: v.target, cap: v.cap, expiry: v.expiry, recipient: address(v.recipient), approver: address(v.approver) };
+    const base = { target: v.target, cap: v.cap, expiry: v.expiry, recipient: address(v.recipient), approver: address(v.approver) };
+    if (v.payer === undefined) return base;
+    if (typeof v.payer !== 'string') return null;
+    const payer = address(v.payer);
+    return payer === base.recipient ? null : { ...base, payer };
   } catch { return null; }
 }
 export function parseRevision(value: unknown): Revision | null {

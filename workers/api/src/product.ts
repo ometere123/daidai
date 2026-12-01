@@ -13,7 +13,7 @@ function digest(r: Revision, tenant: string) {
   const nonce = createHash('sha256').update(JSON.stringify(['daidai.p11.tenant-invoice', tenant, r.id])).digest('hex').slice(0, 32);
   return commit({ id: r.id, version: r.revision, source: 'Daidai P11', nonce, chain, sell: usdt, sellDecimals: 6,
     buy: cngn, buyDecimals: 6, buyAmount: r.target, maxSell: r.cap, recipient: r.recipient, approver: r.approver,
-    taker, expires: r.expiry }).digest;
+    taker: r.payer ?? taker, expires: r.expiry }).digest;
 }
 function decode(row: Row): Revision {
   const r = parseRevision(JSON.parse(row.body));
@@ -21,7 +21,12 @@ function decode(row: Row): Revision {
   return r;
 }
 
-export async function product(db: D1Like, viewer: AuthenticatedViewer, raw: string, now: number) {
+/**
+ * hosted: the real-user profile. Every revision names its payer; the recipient is the authenticated merchant wallet (so
+ * ownership of the receiving wallet is proven by the sign-in); the approver is the payer, who signs the invoice approval.
+ * Outside hosted mode the constant qualification taker still applies to revisions without a payer.
+ */
+export async function product(db: D1Like, viewer: AuthenticatedViewer, raw: string, now: number, opts: Readonly<{ hosted?: boolean }> = {}) {
   const { tenantId: tenant, viewerId: owner } = viewer;
   let request;
   try { request = parseProduct(JSON.parse(raw)); } catch { /* invalid wire */ }
@@ -38,6 +43,8 @@ export async function product(db: D1Like, viewer: AuthenticatedViewer, raw: stri
         SELECT 1 FROM product_revisions n WHERE n.tenant=r.tenant AND n.id=r.id AND n.revision>r.revision)`)
       .bind(await sha256Hex(request.code), now).first<Row>();
     const r = row && decode(row);
+    // A payer-bound invoice is visible only to that payer's wallet session, even with the capability code.
+    if (r?.payer && r.payer !== owner) return reply('denied');
     return r?.state === 'committed' && r.expiry > now ? reply('revision', [r]) : reply('denied');
   }
   const merchant = !!await db.prepare('SELECT 1 FROM product_merchants WHERE tenant=? AND viewer=?').bind(tenant, owner).first();
@@ -95,9 +102,10 @@ export async function product(db: D1Like, viewer: AuthenticatedViewer, raw: stri
   if (expected > 0 && !current) return reply('denied');
   if ((current?.revision ?? 0) !== expected || current?.state === 'cancelled' || current?.state === 'committed' && request.kind !== 'cancel') return reply('conflict');
   const terms = request.kind === 'save' ? request.draft : current;
+  if (opts.hosted && terms && (!terms.payer || terms.recipient !== owner || terms.approver !== terms.payer)) return reply('invalid');
   if (!terms || request.kind !== 'cancel' && (terms.expiry <= now || terms.expiry > now + 90 * retention)) return reply('invalid');
   const revision: Revision = { id, target: terms.target, cap: terms.cap, recipient: terms.recipient, approver: terms.approver,
-    expiry: terms.expiry, at: now, revision: expected + 1,
+    ...(terms.payer ? { payer: terms.payer } : {}), expiry: terms.expiry, at: now, revision: expected + 1,
     state: request.kind === 'save' ? 'draft' : request.kind === 'commit' ? 'committed' : 'cancelled', digest: current?.digest ?? null };
   if (revision.state === 'committed') revision.digest = digest(revision, tenant);
   const result = await db.prepare(`INSERT INTO product_revisions

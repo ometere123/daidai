@@ -37,6 +37,7 @@ export default {
       localProduct: env.DAIDAI_LOCAL_PRODUCT === 'isolated-miniflare',
       productHost: runtime.mode === 'hosted' || env.DAIDAI_LOCAL_PRODUCT === 'isolated-miniflare' ? h => productHostAllowed(runtime, h) : () => false,
       profile: runtime.profile,
+      hosted: runtime.mode === 'hosted',
       chain: () => chainFromEnv(env),
       keys: () => parseServiceKeys(env.DAIDAI_SERVICE_KEYS),
       audience: env.DAIDAI_AUDIENCE,

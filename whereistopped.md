@@ -7,11 +7,13 @@ Branch: `p15-hosted-completion` (worktree `C:\Users\USER\Documents\Projects\daid
 - P14 hosted Worker work cherry-picked (11 commits).
 - H1 Worker side (64bc452): wallet sign-in challenge and single-use exchange, allowlist table `pilot_wallets`, migration 0003, 11/11 tests locally.
 
+## Done (cont.)
+- H2: hosted mode binds payer as taker (digest includes payer), recipient = authenticated wallet, approver = payer; only the named payer wallet can redeem a share. 5/5 tests (h2-payer-binding).
+
 ## In progress
-- H2: bind the payer wallet as invoice taker in hosted mode; recipient must equal the authenticated merchant wallet.
+- H4: in-product agreement signatures.
 
 ## Next (in order)
-1. H2 payer binding in `workers/api/src/product.ts`, `src/product-contract.ts`; tests.
 2. H4 in-product agreement signatures (approver = payer, consent = merchant), stored in D1.
 3. H3 D1 obligation journal: claim = one `db.batch` (attempt, event, taker nonce, reviewed envelope); inspect, confirm, resume; tests incl. concurrency and restart.
 4. Hash-chained persistent decision records; activity and agent views.

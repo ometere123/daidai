@@ -70,6 +70,8 @@ export type Deps = Readonly<{
   localProduct?: boolean;
   /** P14: hosted-mode product-route host check (takes precedence over localProduct). */
   productHost?: (hostname: string) => boolean;
+  /** True in the hosted real-user profile (payer-bound invoices). */
+  hosted?: boolean;
   profile?: string;
   distributedRate?: (scope: 'service' | 'invitation', now: number) => Promise<boolean>;
   /** Probability source for opportunistic nonce pruning (default Math.random; prune when < PRUNE_PROBABILITY). */
@@ -232,7 +234,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
       const viewer = await authenticateViewer(d1SessionAuthenticator(db), parsed.viewerToken, nowMs);
       if (!viewer) return fail('not-found-or-forbidden');
       if (parsed.route === 'product') {
-        const result = await product(db, viewer, body, nowMs);
+        const result = await product(db, viewer, body, nowMs, { hosted: deps.hosted === true });
         const status = result.kind === 'denied' ? 404 : result.kind === 'conflict' ? 409 : result.kind === 'invalid' ? 400 : 200;
         return new Response(JSON.stringify(result), { status, headers: responseHeaders });
       }
