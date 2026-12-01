@@ -7,6 +7,7 @@ import { READ_SCHEMA_STATEMENTS, SESSION_COLUMNS, AUTH_SCHEMA_STATEMENTS } from 
 import { LINEAGE_SCHEMA_STATEMENTS } from '../../../src/lineage-schema.ts';
 import { createLaunchRate } from '../src/launch-rate.ts';
 import { PRODUCT_SCHEMA_STATEMENTS } from '../src/product-schema.ts';
+import { WALLET_SCHEMA_STATEMENTS } from '../src/wallet-schema.ts';
 
 const join = list => list.map(s => s.trim().replace(/;$/, '') + ';').join('\n\n') + '\n';
 const files = {
@@ -15,6 +16,7 @@ const files = {
     ...SESSION_COLUMNS.map(c => `ALTER TABLE viewer_sessions ADD COLUMN ${c}`),
     ...AUTH_SCHEMA_STATEMENTS, createLaunchRate]),
   '0002_product.sql': '-- Daidai product schema (generated; do not edit).\n\n' + join(PRODUCT_SCHEMA_STATEMENTS),
+  '0003_wallet_auth.sql': '-- Daidai wallet sign-in schema (generated; do not edit).\n\n' + join(WALLET_SCHEMA_STATEMENTS),
 };
 const check = process.argv.includes('--check');
 let drift = false;
