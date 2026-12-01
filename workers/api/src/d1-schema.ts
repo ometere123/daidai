@@ -82,7 +82,7 @@ BEGIN SELECT RAISE(ABORT, 'idle expiry beyond absolute expiry'); END`,
 ]);
 
 /** Every CREATE statement (the session columns are added between the base tables and the auth statements). */
-export const SCHEMA_STATEMENTS: readonly string[] = Object.freeze([...READ_SCHEMA_STATEMENTS, ...LINEAGE_SCHEMA_STATEMENTS, ...AUTH_SCHEMA_STATEMENTS]);
+export const SCHEMA_STATEMENTS: readonly string[] = Object.freeze([...READ_SCHEMA_STATEMENTS, ...LINEAGE_SCHEMA_STATEMENTS, ...AUTH_SCHEMA_STATEMENTS, ...WALLET_SCHEMA_STATEMENTS]);
 
 /** Applies the schema one statement at a time (D1 exec() splits on newlines, which breaks multi-line triggers). Idempotent. */
 export async function applySchema(db: D1Like) {
