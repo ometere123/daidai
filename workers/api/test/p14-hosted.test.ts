@@ -49,7 +49,7 @@ test('checked-in migrations apply to an empty database and match the programmati
   const read = (n: string) => readFileSync(fileURLToPath(new URL('../migrations/' + n, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
   const { db, mf } = await startWorker({ keys: {} });
   try {
-    for (const name of ['0001_core.sql', '0002_product.sql', '0003_wallet_auth.sql', '0004_agreements.sql', '0005_journal.sql']) {
+    for (const name of ['0001_core.sql', '0002_product.sql', '0003_wallet_auth.sql', '0004_agreements.sql', '0005_journal.sql', '0006_decisions.sql']) {
       for (const stmt of read(name).split(/;\n\n/).map(s => s.replace(/^(--[^\n]*\n)+/, '').trim()).filter(Boolean)) await db.prepare(stmt).run();
     }
     const tables = (await db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all<{ name: string }>()).results.map(r => r.name);

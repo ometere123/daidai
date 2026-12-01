@@ -24,6 +24,7 @@ import { atomic, chain, check, commit, type Invoice } from '../../../src/invoice
 import { deriveState, summary, type Inspection } from '../../../src/journal-core.ts';
 import { isPreparedCandidate, reverifyConversion, reviewPayout, type Candidate, type PersistedConversion } from '../../../src/settlement-review.ts';
 import { D1LineageWriter } from './d1-lineage.ts';
+import { recordDecision, type NewDecision } from './d1-decisions.ts';
 import type { D1Like } from './d1-schema.ts';
 
 type Ports = Parameters<typeof reviewPayout>[3];
@@ -55,6 +56,19 @@ export class D1ObligationJournal {
     this.#db = db; this.#writer = new D1LineageWriter(db); this.#clock = opts.clock;
   }
 
+  /**
+   * Persists one material decision for an obligation (hash-chained, append-only). A repeat of the same rule, decision and
+   * attempt as the most recent record is not stored again, so polling cannot flood the history.
+   */
+  async #decide(tenantId: string, invoiceId: string, digest: string, d: Pick<NewDecision, 'rule' | 'decision' | 'reason' | 'nextAction' | 'evidenceSource' | 'inputs'> & { attemptId?: string | null }) {
+    const attemptId = d.attemptId ?? null;
+    const last = await this.#db.prepare('SELECT rule, decision, attempt_id FROM agent_decisions WHERE tenant_id = ? AND invoice_id = ? ORDER BY seq DESC LIMIT 1')
+      .bind(tenantId, invoiceId).first<Row>();
+    if (last && last.rule === d.rule && last.decision === d.decision && (last.attempt_id ?? null) === attemptId) return;
+    await recordDecision(this.#db, { tenantId, invoiceId, digest, attemptId, rule: d.rule, decision: d.decision, reason: d.reason,
+      nextAction: d.nextAction, evidenceSource: d.evidenceSource, inputs: d.inputs, observedAtMs: this.#clock() });
+  }
+
   /** Imports the signed agreement once. One stable invoice id maps to exactly one commitment, in exactly one tenant. */
   async importAgreement(input: Readonly<{ tenantId: string; invoice: Invoice; origin: string; signatures: SignedAuthorization }>) {
     const { invoice, digest } = commit(input.invoice);
@@ -77,6 +91,9 @@ export class D1ObligationJournal {
       if (raced) return raced;
       throw error;
     }
+    await this.#decide(input.tenantId, invoice.id, digest, { rule: 'agreement-signed', decision: 'authorized',
+      reason: 'invoice approval and recipient consent verified for this exact commitment', nextAction: 'prepare-conversion', evidenceSource: 'eip712-signatures',
+      inputs: { amountAtomic: invoice.buyAmount, capAtomic: invoice.maxSell, taker: invoice.taker, recipient: invoice.recipient, expiresAtMs: invoice.expires } });
     return { invoiceId: invoice.id, digest, created: true } as const;
   }
 
@@ -131,7 +148,11 @@ export class D1ObligationJournal {
     check(now < o.invoice.expires && (input.notAfterMs === undefined || now < input.notAfterMs), 'authorization or quote expired');
     const permitted = operation === 'conversion' ? 'prepare-conversion' : 'prepare-payout';
     const state = await this.#inspectLoaded(o);
-    check(state.nextAction === permitted, `operation not permitted in state ${state.state}`);
+    if (state.nextAction !== permitted) {
+      await this.#decide(o.tenantId, o.invoice.id, o.digest, { rule: 'state-permits-operation', decision: 'refused', reason: state.reason,
+        nextAction: state.nextAction, evidenceSource: 'journal-state', inputs: { requested: operation, state: state.state } });
+      throw Error(`operation not permitted in state ${state.state}`);
+    }
     const nonce = Number(BigInt(c.bounds.nonce));
     check(Number.isSafeInteger(nonce) && nonce >= 0, 'invalid reviewed nonce');
     const id = input.attemptId;
@@ -173,19 +194,58 @@ export class D1ObligationJournal {
     const stored = await db.prepare(`SELECT a.attempt_id FROM attempts a JOIN reviewed_envelopes e ON e.attempt_id = a.attempt_id
       JOIN taker_nonces n ON n.attempt_id = a.attempt_id WHERE a.attempt_id = ?`).bind(id).first();
     check(stored, 'claim refused: the operation is not permitted in the current state');
+    await this.#decide(o.tenantId, o.invoice.id, o.digest, { rule: 'exact-output-and-cap', decision: 'accepted', attemptId: id,
+      reason: 'the reviewed and simulated envelope delivers the exact amount within the authorized cap and was claimed before any wallet handoff',
+      nextAction: 'record-handoff', evidenceSource: 'reviewed-envelope',
+      inputs: { operation, amountAtomic: c.amount.toString(), debitAtomic: c.debit.toString(), capAtomic: atomic(o.invoice.maxSell).toString(), nonce } });
     return 'created' as const;
   }
 
   /** The owner's wallet returned a hash. Recorded once; a different hash for the same attempt is refused by a trigger. */
-  async recordHandoff(attemptId: string, hash: Hex) { await this.#writer.recordHash(attemptId, hash, this.#clock()); }
+  async recordHandoff(attemptId: string, hash: Hex) {
+    await this.#writer.recordHash(attemptId, hash, this.#clock());
+    await this.#decideForAttempt(attemptId, { rule: 'wallet-handoff', decision: 'hash-recorded', reason: 'the wallet returned a transaction hash for the claimed envelope; finality is not yet verified',
+      evidenceSource: 'wallet-response', inputs: { hash } }, op => `verify-${op}`);
+  }
+  async #decideForAttempt(attemptId: string, d: Pick<NewDecision, 'rule' | 'decision' | 'reason' | 'evidenceSource' | 'inputs'>, next: (operation: string) => string) {
+    const a = await this.#db.prepare('SELECT tenant_id, invoice_id, digest, operation FROM attempts WHERE attempt_id = ?').bind(attemptId).first<Row>();
+    if (!a) return;
+    await this.#decide(String(a.tenant_id), String(a.invoice_id), String(a.digest), { ...d, attemptId, nextAction: next(String(a.operation)), inputs: { ...d.inputs, operation: String(a.operation) } });
+  }
   /** Wallet error, timeout or crash after handoff. Keeps the claim, blocks everything, asks for reconciliation. */
-  async recordUnknown(attemptId: string, note: string) { await this.#writer.recordOutcomeUnknown(attemptId, this.#clock(), note); }
+  async recordUnknown(attemptId: string, note: string) {
+    await this.#writer.recordOutcomeUnknown(attemptId, this.#clock(), note);
+    await this.#decideForAttempt(attemptId, { rule: 'outcome-unknown', decision: 'reconciliation-required', reason: 'the wallet or network outcome is unknown; nothing may be sent again until reconciled',
+      evidenceSource: 'wallet-or-network', inputs: { note: String(note).slice(0, 120) } }, op => `reconcile-${op}`);
+  }
 
   /**
    * Independently verifies a recorded hash through the injected transport (production: a quorum of independent providers, so
    * disagreement throws and nothing is promoted), and only a matching, canonical, finalized transaction closes the attempt.
    */
   async confirm(tenantId: string, invoiceId: string, operation: AttemptOperation, ctx: Readonly<{ rpc: Rpc; attributionCode: string }>): Promise<ConfirmResult> {
+    const result = await this.#confirm(tenantId, invoiceId, operation, ctx);
+    const o = await this.#obligation(tenantId, invoiceId);
+    const attemptId = (await this.#attempt(o, operation))?.id ?? null;
+    const base = { attemptId, evidenceSource: 'independent-chain-reader' };
+    const verify = `verify-${operation}`, reconcile = `reconcile-${operation}`;
+    const rule = `${operation}-finality`;
+    if (result.kind === 'final') {
+      await this.#decide(o.tenantId, o.invoice.id, o.digest, { ...base, rule, decision: 'verified-final', reason: 'a matching successful transaction is in a canonical, finalized block and moved exactly the reviewed amounts',
+        nextAction: operation === 'conversion' ? 'prepare-payout' : 'none', inputs: { operation, hash: result.hash } });
+      if (operation === 'payout') {
+        await this.#decide(o.tenantId, o.invoice.id, o.digest, { ...base, rule: 'obligation-settlement', decision: 'settled',
+          reason: 'conversion and recipient payout are both independently finalized', nextAction: 'none', inputs: { operation } });
+      }
+    } else {
+      const map = { pending: ['pending', verify], unverified: ['unverified', reconcile], unavailable: ['evidence-unavailable', verify], blocked: ['blocked', reconcile] } as const;
+      const [decision, nextAction] = map[result.kind];
+      await this.#decide(o.tenantId, o.invoice.id, o.digest, { ...base, rule, decision, reason: result.reason, nextAction, inputs: { operation } });
+    }
+    return result;
+  }
+
+  async #confirm(tenantId: string, invoiceId: string, operation: AttemptOperation, ctx: Readonly<{ rpc: Rpc; attributionCode: string }>): Promise<ConfirmResult> {
     const o = await this.#obligation(tenantId, invoiceId);
     const attempt = await this.#attempt(o, operation);
     if (!attempt) return { kind: 'blocked', reason: 'no attempt exists for this operation' };
@@ -239,6 +299,22 @@ export class D1ObligationJournal {
    * prepares the PAYOUT review. It never prepares, quotes or simulates a conversion.
    */
   async resume(tenantId: string, invoiceId: string, ports: Ports, policy: Policy): Promise<ResumeResult> {
+    const result = await this.#resume(tenantId, invoiceId, ports, policy);
+    if (result.kind === 'not-resumable') return result;
+    const o = await this.#obligation(tenantId, invoiceId);
+    const attemptId = (await this.#attempt(o, 'conversion'))?.id ?? null;
+    if (result.kind === 'payout-review') {
+      await this.#decide(o.tenantId, o.invoice.id, o.digest, { attemptId, rule: 'resume-after-interruption', decision: 'payout-permitted',
+        reason: 'the finalized conversion was re-verified against the chain; only the recipient payout remains and a second conversion is refused',
+        nextAction: 'prepare-payout', evidenceSource: 'independent-chain-reader', inputs: { operation: 'payout' } });
+    } else {
+      await this.#decide(o.tenantId, o.invoice.id, o.digest, { attemptId, rule: 'resume-after-interruption', decision: 'payout-blocked', reason: result.detail,
+        nextAction: 'escalate', evidenceSource: 'journal-and-chain', inputs: { reason: result.reason } });
+    }
+    return result;
+  }
+
+  async #resume(tenantId: string, invoiceId: string, ports: Ports, policy: Policy): Promise<ResumeResult> {
     const state = await this.inspect(tenantId, invoiceId);
     if (state.state !== 'CONVERTED_UNPAID') return { kind: 'not-resumable', state: state.state, nextAction: state.nextAction };
     const o = await this.#obligation(tenantId, invoiceId);

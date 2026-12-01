@@ -15,6 +15,8 @@ import { reviewConversion } from '../../../src/settlement-review.ts';
 import { fillerAbi, orderAbi, preferredFiller, reactorAbi } from '../../../src/textile.ts';
 import { feeLimits, origin, readFixture, transactionHash } from '../../../test/rpc-fixture.ts';
 import { D1ObligationJournal } from '../src/d1-journal.ts';
+import { listDecisions, recordDecision } from '../src/d1-decisions.ts';
+import { verifyDecisionChain } from '../../../src/decision-chain.ts';
 import { applySchema, type D1Like } from '../src/d1-schema.ts';
 import { applyProductSchema } from '../src/product-schema.ts';
 import { startWorker } from './fixtures.ts';
@@ -266,4 +268,60 @@ test('H3-9: resume refuses when the chain no longer confirms the conversion, whe
   assert.deepEqual([late.kind, late.kind === 'blocked' ? late.reason : ''], ['blocked', 'continuation-required']);
   // The expired authorization cannot even be turned into a new reviewed envelope, so conversion cannot be reopened.
   await assert.rejects(reviewed(w3, d.journal), /invalid authorization scope|expired/);
+});
+
+test('H3-10: every material step is persisted as a hash-chained decision, and the recovery journey reads back as a verifiable history', async t => {
+  const w = await world(t);
+  const candidate = await converted(w);
+  const b = await w.open();
+  await assert.rejects(b.journal.claim(TENANT, invoice.id, 'conversion', { attemptId: 'conv-again', candidate }), /not permitted/);
+  w.chainState.state.payoutRecipient = invoice.recipient as Hex;
+  const resumed = await b.journal.resume(TENANT, invoice.id, w.ports(), policy);
+  if (resumed.kind !== 'payout-review') throw Error('no resume');
+  await b.journal.claim(TENANT, invoice.id, 'payout', { attemptId: 'pay-1', candidate: resumed.candidate });
+  await b.journal.recordHandoff('pay-1', payoutHash);
+  w.chainState.mine(payoutHash, resumed.candidate.tx, invoice.recipient as Hex, target, '0x1');
+  await b.journal.confirm(TENANT, invoice.id, 'payout', ctx(w));
+  const rows = await listDecisions(b.db, TENANT, invoice.id);
+  assert.deepEqual(rows.map(r => r.rule + ':' + r.decision), [
+    'agreement-signed:authorized', 'exact-output-and-cap:accepted', 'wallet-handoff:hash-recorded', 'conversion-finality:verified-final',
+    'state-permits-operation:refused', 'resume-after-interruption:payout-permitted', 'exact-output-and-cap:accepted',
+    'wallet-handoff:hash-recorded', 'payout-finality:verified-final', 'obligation-settlement:settled']);
+  const verdict = verifyDecisionChain(rows);
+  assert.deepEqual(verdict.ok && verdict.length, 10);
+  assert.equal(rows[4].inputs.requested, 'conversion');
+  assert.equal(rows[4].nextAction, 'prepare-payout', 'the refusal names the next permissible action');
+  assert.equal(rows[1].inputs.capAtomic, '1100000');
+  assert.equal(rows[0].digest, digest);
+  assert.ok(rows.every(r => r.evidenceSource.length > 0 && r.reason.length > 0 && r.observedAtMs > 0));
+});
+
+test('H3-11: edited, removed, inserted or reordered decisions are detected; the table refuses updates and deletes; polling does not flood', async t => {
+  const w = await world(t);
+  const { db, journal: j } = await w.open();
+  const candidate = await reviewed(w, j);
+  await j.claim(TENANT, invoice.id, 'conversion', { attemptId: 'conv-1', candidate });
+  await j.recordHandoff('conv-1', transactionHash);
+  for (let i = 0; i < 3; i++) await j.confirm(TENANT, invoice.id, 'conversion', ctx(w)); // nothing on chain yet: 'unverified' every time
+  const rows = await listDecisions(db, TENANT, invoice.id);
+  assert.equal(rows.filter(r => r.decision === 'unverified').length, 1, 'repeat polls store one record');
+  assert.equal(verifyDecisionChain(rows).ok, true);
+  const edited = verifyDecisionChain(rows.map((r, i) => i === 1 ? { ...r, reason: 'edited after the fact' } : r));
+  assert.equal(!edited.ok && edited.at, 1);
+  assert.equal(verifyDecisionChain(rows.filter((_, i) => i !== 1)).ok, false, 'a removed record breaks the chain');
+  assert.equal(verifyDecisionChain([rows[0], rows[2], rows[1], ...rows.slice(3)]).ok, false, 'reordering breaks the chain');
+  assert.equal(verifyDecisionChain([rows[0], { ...rows[1], digest: 'f'.repeat(64) }, ...rows.slice(2)]).ok, false);
+  await assert.rejects(db.prepare("UPDATE agent_decisions SET decision = 'accepted'").run(), /immutable/);
+  await assert.rejects(db.prepare('DELETE FROM agent_decisions').run(), /retained/);
+});
+
+test('H3-12: concurrent appends never fork a decision chain', async t => {
+  const w = await world(t);
+  const { db } = await w.open();
+  const base = { tenantId: TENANT, invoiceId: 'chain-test', digest: 'a'.repeat(64), attemptId: null, rule: 'r', decision: 'd', reason: 'x', nextAction: 'none', evidenceSource: 's', observedAtMs: now };
+  await Promise.all(Array.from({ length: 6 }, (_, i) => recordDecision(db, { ...base, inputs: { i } })));
+  const rows = await listDecisions(db, TENANT, 'chain-test');
+  assert.equal(rows.length, 6);
+  assert.equal(verifyDecisionChain(rows).ok, true);
+  assert.equal(new Set(rows.map(r => r.prevHash)).size, 6, 'every record has a distinct predecessor');
 });

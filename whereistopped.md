@@ -14,8 +14,11 @@ Branch: `p15-hosted-completion` (worktree `C:\Users\USER\Documents\Projects\daid
 
 - H3: hosted D1 obligation journal (workers/api/src/d1-journal.ts, shared src/journal-core.ts, migration 0005). Claim = one db.batch (attempt, nonce reservation, reviewed envelope, event). 9/9 tests (h3-d1-journal): atomic rollback, 8-way concurrent claim yields one, tenant isolation, crash/restart across Miniflare restarts, unknown outcome, not-final pending, interruption recovery to SETTLED, tamper/reorg/expiry blocks. Settlement path (settlement-review, textile) made Worker-safe (no node:sqlite import).
 
+- Decisions: persistent hash-chained agent decisions (src/decision-chain.ts, workers/api/src/d1-decisions.ts, migration 0006), recorded automatically by the D1 journal at import, claim, refusal, handoff, unknown, confirm, resume, settlement. Tests H3-10..12: full recovery history reads back as a verifiable 10-record chain; edit/remove/reorder detected; triggers block update/delete; concurrent appends cannot fork. The chain is tamper-evident, NOT signed by the registered agent key.
+- PR: https://github.com/ometere123/daidai/pull/2 (draft, base main).
+
 ## In progress
-- Wire journal into Worker routes behind an execution gate (default off); hash-chained decision records.
+- Wire journal into Worker routes behind an execution gate (default off), then web pages.
 
 ## Next (in order)
 4. Hash-chained persistent decision records; activity and agent views.
