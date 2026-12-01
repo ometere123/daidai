@@ -10,6 +10,9 @@
 //                                               mint a single-use invitation (code printed once; only its SHA-256 is stored);
 //                                               --merchant also grants the product merchant role for that tenant/viewer
 //     revoke-sessions --tenant <t> --viewer <v> revoke every live session of one viewer
+//     wallet-add --address <0x..> --role merchant|payer [--tenant <t>]
+//                                               enroll a wallet in the pilot allowlist (explicit role and tenant binding)
+//     wallet-revoke --address <0x..>            revoke the binding and every live session of that wallet
 //     rollback                                  prints the rollback procedure (restore from a backup into a NEW database, repoint)
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -24,7 +27,7 @@ const flag = name => args.includes('--' + name);
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const env = opt('env');
 const die = m => { console.error(m); process.exit(2); };
-if (!['migrate', 'backup', 'invite', 'revoke-sessions', 'rollback'].includes(command ?? '')) die('unknown command');
+if (!['migrate', 'backup', 'invite', 'revoke-sessions', 'rollback', 'wallet-add', 'wallet-revoke'].includes(command ?? '')) die('unknown command');
 if (env !== 'staging' && env !== 'production') die('--env staging|production is required');
 const dbName = env === 'production' ? 'daidai-pilot' : 'daidai-staging';
 const execute = flag('execute');
@@ -72,6 +75,20 @@ if (command === 'invite') {
   if (status === 0 && execute) { console.error(`invitation for ${tenant}/${viewer} expires in ${ttl} minutes (single use, shown once):`); console.log(code); }
   else if (!execute) console.error('[dry run] no code generated for output; run with --execute --approval <id>');
   process.exit(status);
+}
+if (command === 'wallet-add') {
+  const address = (opt('address') ?? '').toLowerCase(), role = opt('role');
+  if (!/^0x[0-9a-f]{40}$/.test(address) || /^0x0+$/.test(address)) die('a valid --address is required');
+  if (role !== 'merchant' && role !== 'payer') die('--role merchant|payer is required');
+  const tenant = opt('tenant') ?? 't-' + address.slice(2);
+  if (!idPattern.test(tenant)) die('invalid --tenant');
+  process.exit(run(sql(`INSERT OR IGNORE INTO pilot_wallets (address, tenant_id, role, added_at_ms, revoked_at_ms) VALUES ('${address}', '${tenant}', '${role}', ${Date.now()}, NULL)`)));
+}
+if (command === 'wallet-revoke') {
+  const address = (opt('address') ?? '').toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(address)) die('a valid --address is required');
+  const now = Date.now();
+  process.exit(run(sql(`UPDATE pilot_wallets SET revoked_at_ms = ${now} WHERE address = '${address}' AND revoked_at_ms IS NULL;\nUPDATE viewer_sessions SET revoked_at_ms = ${now} WHERE viewer_id = '${address}' AND revoked_at_ms IS NULL`)));
 }
 if (command === 'revoke-sessions') {
   const tenant = opt('tenant'), viewer = opt('viewer');
