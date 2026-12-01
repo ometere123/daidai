@@ -428,6 +428,9 @@ describe('ADV-2 viewer, session and permission', () => {
     assert.doesNotMatch(auth, /\b(DROP|ALTER|CREATE|PRAGMA|ATTACH|REPLACE)\s/i);
     const bundle = readFileSync(fileURLToPath(new URL('../dist/worker.js', import.meta.url)), 'utf8');
     assert.doesNotMatch(bundle, /D1LineageWriter/, 'the prototype writer is not in the Worker bundle');
+    // H3: the hosted journal's execution half (claim, nonce reservation, reviewed envelope, handoff, verification) is not reachable
+    // from any request route, so an execution-disabled Worker cannot claim or dispatch. Only import and read are bundled.
+    assert.doesNotMatch(bundle, /INSERT INTO (attempts|taker_nonces|reviewed_envelopes)|recordHash|recordOutcomeUnknown|reviewConversion|reviewPayout|D1ObligationJournal/, 'no claim or dispatch code in the Worker bundle');
   });
 });
 

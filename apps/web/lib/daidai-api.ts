@@ -125,3 +125,17 @@ export function deriveProductShare(id: string, operationKey: string, viewerToken
   if (!config || !localProduct() || !hex.test(id) || !hex.test(operationKey) || !tokenPattern.test(viewerToken)) return null;
   return createHmac('sha256', config.key).update(JSON.stringify(['daidai.p11.share.v1', id, operationKey, viewerToken])).digest('base64url');
 }
+
+export type WalletChallenge = Readonly<{ nonce: string; expiresAtMs: number; typedData: Readonly<Record<string, unknown>> }>;
+/** Asks the Worker for a server-composed wallet sign-in challenge. Null on any failure. */
+export async function walletChallenge(address: string): Promise<WalletChallenge | null> {
+  if (!/^0x[a-f0-9]{40}$/.test(address)) return null;
+  const parsed = parseSessionOrListResponse(await signedCall('POST', '/v1/wallet/challenge', { body: JSON.stringify({ address }) }));
+  return parsed?.kind === 'wallet-challenge' ? { nonce: parsed.nonce, expiresAtMs: parsed.expiresAtMs, typedData: parsed.typedData } : null;
+}
+/** Exchanges a signed challenge for a session. Every failure collapses to 'invalid'. */
+export async function walletSession(address: string, nonce: string, signature: string): Promise<SessionResult> {
+  if (!/^0x[a-f0-9]{40}$/.test(address) || !/^[A-Za-z0-9_-]{43}$/.test(nonce) || !/^0x[a-fA-F0-9]{130}$/.test(signature)) return { kind: 'invalid' };
+  const parsed = parseSessionOrListResponse(await signedCall('POST', '/v1/sessions/wallet', { body: JSON.stringify({ address, nonce, signature }) }));
+  return parsed?.kind === 'session' ? { kind: 'session', token: parsed.token, expiresAtMs: parsed.expiresAtMs } : { kind: 'invalid' };
+}

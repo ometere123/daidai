@@ -7,6 +7,7 @@
  * write ONLY to the authentication tables (viewer_invitations, viewer_sessions, service_nonces), never to financial tables.
  */
 import { createLaunchRate } from './launch-rate.ts';
+import { WALLET_SCHEMA_STATEMENTS } from './wallet-schema.ts';
 import { LINEAGE_SCHEMA_STATEMENTS } from '../../../src/lineage-schema.ts';
 
 /** The subset of the D1 binding API used here. Structural, so tests can wrap it to observe queries. */
@@ -81,7 +82,7 @@ BEGIN SELECT RAISE(ABORT, 'idle expiry beyond absolute expiry'); END`,
 ]);
 
 /** Every CREATE statement (the session columns are added between the base tables and the auth statements). */
-export const SCHEMA_STATEMENTS: readonly string[] = Object.freeze([...READ_SCHEMA_STATEMENTS, ...LINEAGE_SCHEMA_STATEMENTS, ...AUTH_SCHEMA_STATEMENTS]);
+export const SCHEMA_STATEMENTS: readonly string[] = Object.freeze([...READ_SCHEMA_STATEMENTS, ...LINEAGE_SCHEMA_STATEMENTS, ...AUTH_SCHEMA_STATEMENTS, ...WALLET_SCHEMA_STATEMENTS]);
 
 /** Applies the schema one statement at a time (D1 exec() splits on newlines, which breaks multi-line triggers). Idempotent. */
 export async function applySchema(db: D1Like) {
@@ -93,4 +94,5 @@ export async function applySchema(db: D1Like) {
   }
   for (const sql of AUTH_SCHEMA_STATEMENTS) await db.prepare(sql).run();
   if (!(await db.prepare(createLaunchRate).run()).success) throw Error("launch rate migration unavailable");
+  for (const sql of WALLET_SCHEMA_STATEMENTS) await db.prepare(sql).run();
 }

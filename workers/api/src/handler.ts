@@ -30,6 +30,8 @@ import { product } from './product.ts';
 import { productPath } from '../../../src/product-contract.ts';
 import type { ChainConfig } from './chain-config.ts';
 import { claimNonce, d1SessionAuthenticator, exchangeInvitation, pruneNonces, revokeSession } from './d1-auth.ts';
+import { exchangeWalletProof, issueWalletChallenge } from './d1-wallet-auth.ts';
+import { parseWalletChallengeBody, parseWalletSessionBody } from '../../../src/wallet-auth.ts';
 import type { D1Like } from './d1-schema.ts';
 
 export const MAX_OBSERVATION_AGE_MS = 60_000;
@@ -57,7 +59,7 @@ export class RateLimiter {
   }
 }
 
-export type LogLine = Readonly<{ rid: string; route: string; status: number; keyId?: string }>;
+export type LogLine = Readonly<{ rid: string; ts: number; route: string; status: number; keyId?: string; profile?: string }>;
 export type Deps = Readonly<{
   repos: () => Repositories; keys: () => Readonly<Record<string, string>> | null; audience: string;
   /** The D1 binding for authentication state (sessions, invitations, service_nonces). */
@@ -66,11 +68,17 @@ export type Deps = Readonly<{
   /** Optional read-only chain reader (chain-config.ts). Absent by default: operations stay unknown. */
   chain?: () => ChainConfig | undefined;
   localProduct?: boolean;
+  /** P14: hosted-mode product-route host check (takes precedence over localProduct). */
+  productHost?: (hostname: string) => boolean;
+  /** True in the hosted real-user profile (payer-bound invoices). */
+  hosted?: boolean;
+  profile?: string;
   distributedRate?: (scope: 'service' | 'invitation', now: number) => Promise<boolean>;
   /** Probability source for opportunistic nonce pruning (default Math.random; prune when < PRUNE_PROBABILITY). */
   random?: () => number;
   /** Override for the stricter invitation-exchange bucket (default: one per isolate). */
   sessionLimiter?: RateLimiter;
+  walletLimiter?: RateLimiter;
 }>;
 export const PRUNE_PROBABILITY = 0.01;
 /** Invitation exchanges per key id share the normal bucket AND this stricter one (per isolate). */
@@ -141,6 +149,8 @@ async function listInvoices(db: D1Like, viewer: AuthenticatedViewer): Promise<In
 }
 
 const sessionLimiter = new RateLimiter(SESSION_BUCKET.capacity, SESSION_BUCKET.refillPerSecond);
+/** Wallet sign-in: challenge plus exchange per user, shared by every user of the one service key. */
+const walletLimiter = new RateLimiter(120, 2);
 const rid = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('');
 
 export async function handle(request: Request, deps: Deps): Promise<Response> {
@@ -153,13 +163,14 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
       if (request.headers.has('origin')) return fail('unauthenticated-service');
       try {
         const p = new URL(request.url).pathname;
-        allow = p === '/v1/sessions' ? 'POST' : p === '/v1/sessions/current' ? 'DELETE' : 'GET';
+        allow = p === '/v1/sessions' || p === '/v1/wallet/challenge' || p === '/v1/sessions/wallet' ? 'POST' : p === '/v1/sessions/current' ? 'DELETE' : 'GET';
       } catch { /* parseRequest reports it */ }
       if (request.method === 'OPTIONS') return fail('method-not-allowed');
       const url = new URL(request.url);
       const productRequest = url.pathname === productPath;
       if (productRequest) {
-        if (!deps.localProduct || url.hostname !== '127.0.0.1') return fail('not-found-or-forbidden');
+        const productOk = deps.productHost ? deps.productHost(url.hostname) : !!deps.localProduct && url.hostname === '127.0.0.1';
+        if (!productOk) return fail('not-found-or-forbidden');
         allow = 'POST';
         if (request.method !== 'POST') return fail('method-not-allowed');
         if (url.search || request.headers.get('content-type') !== 'application/json') return fail('invalid-request');
@@ -169,7 +180,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
       if (parsed === 'method-not-allowed' || parsed === 'invalid-request') return fail(parsed);
       route = typeof parsed === 'string' ? 'invoice' : parsed.route;
       let body = '';
-      if (route === 'session-create' || route === 'product') {
+      if (route === 'session-create' || route === 'wallet-challenge' || route === 'wallet-session' || route === 'product') {
         const read = await readBody(request, MAX_BODY_BYTES);
         if (read === null) return fail('invalid-request');
         body = read;
@@ -201,6 +212,21 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
         if (!issued) return fail('invalid-credentials');
         return respond({ apiVersion: 'v1', kind: 'session', token: issued.token, expiresAtMs: issued.expiresAtMs, idleTimeoutMs: issued.idleTimeoutMs });
       }
+      if (parsed.route === 'wallet-challenge' || parsed.route === 'wallet-session') {
+        if (!(deps.walletLimiter ?? walletLimiter).take(keyId, nowMs)) return fail('rate-limited');
+        if (deps.distributedRate && !await deps.distributedRate('invitation', nowMs)) return fail('rate-limited');
+        if (parsed.route === 'wallet-challenge') {
+          const input = parseWalletChallengeBody(body);
+          if (!input) return fail('invalid-request');
+          const issued = await issueWalletChallenge(db, input.address, deps.audience, nowMs);
+          return respond({ apiVersion: 'v1', kind: 'wallet-challenge', nonce: issued.nonce, expiresAtMs: issued.expiresAtMs, typedData: issued.typedData });
+        }
+        const input = parseWalletSessionBody(body);
+        if (!input) return fail('invalid-request');
+        const issued = await exchangeWalletProof(db, input, nowMs);
+        if (!issued) return fail('invalid-credentials');
+        return respond({ apiVersion: 'v1', kind: 'session', token: issued.token, expiresAtMs: issued.expiresAtMs, idleTimeoutMs: issued.idleTimeoutMs });
+      }
       if (parsed.route === 'session-revoke') {
         await revokeSession(db, parsed.viewerToken, nowMs);
         return respond({ apiVersion: 'v1', kind: 'revoked' });
@@ -208,7 +234,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
       const viewer = await authenticateViewer(d1SessionAuthenticator(db), parsed.viewerToken, nowMs);
       if (!viewer) return fail('not-found-or-forbidden');
       if (parsed.route === 'product') {
-        const result = await product(db, viewer, body, nowMs);
+        const result = await product(db, viewer, body, nowMs, { hosted: deps.hosted === true, audience: deps.audience });
         const status = result.kind === 'denied' ? 404 : result.kind === 'conflict' ? 409 : result.kind === 'invalid' ? 400 : 200;
         return new Response(JSON.stringify(result), { status, headers: responseHeaders });
       }
@@ -228,6 +254,6 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   } catch {
     response = fail('unavailable');
   }
-  try { deps.log(Object.freeze({ rid: id, route, status: response.status, ...(keyId ? { keyId } : {}) })); } catch { /* logging never fails a request */ }
+  try { deps.log(Object.freeze({ rid: id, ts: deps.now(), route, status: response.status, ...(keyId ? { keyId } : {}), ...(deps.profile ? { profile: deps.profile } : {}) })); } catch { /* logging never fails a request */ }
   return response;
 }

@@ -30,7 +30,8 @@ export type SessionResponse = Readonly<{ apiVersion: 'v1'; kind: 'session'; toke
 export type RevokedResponse = Readonly<{ apiVersion: 'v1'; kind: 'revoked' }>;
 export type InvoiceSummary = Readonly<{ id: string; revision: number; targetAtomic: string; maxDebitAtomic: string }>;
 export type InvoiceListResponse = Readonly<{ apiVersion: 'v1'; kind: 'invoice-list'; invoices: readonly InvoiceSummary[] }>;
-export type ApiResponse = HealthResponse | InvoiceResponse | ErrorResponse | SessionResponse | RevokedResponse | InvoiceListResponse;
+export type WalletChallengeResponse = Readonly<{ apiVersion: 'v1'; kind: 'wallet-challenge'; nonce: string; expiresAtMs: number; typedData: Readonly<Record<string, unknown>> }>;
+export type ApiResponse = HealthResponse | InvoiceResponse | ErrorResponse | SessionResponse | RevokedResponse | InvoiceListResponse | WalletChallengeResponse;
 export const MAX_LIST = 100;
 
 export type ParsedRequest =
@@ -38,6 +39,8 @@ export type ParsedRequest =
   | Readonly<{ route: 'invoice'; invoiceId: string; viewerToken: string }>
   | Readonly<{ route: 'invoice-list'; viewerToken: string }>
   | Readonly<{ route: 'session-create' }>
+  | Readonly<{ route: 'wallet-challenge' }>
+  | Readonly<{ route: 'wallet-session' }>
   | Readonly<{ route: 'session-revoke'; viewerToken: string }>;
 
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -53,6 +56,11 @@ export function parseRequest(method: string, url: string, headers: Headers): Par
     if (method !== 'POST') return 'method-not-allowed';
     if (!/^application\/json(;\s*charset=utf-8)?$/i.test(headers.get('content-type') ?? '')) return 'invalid-request';
     return { route: 'session-create' };
+  }
+  if (parsed.pathname === '/v1/wallet/challenge' || parsed.pathname === '/v1/sessions/wallet') {
+    if (method !== 'POST') return 'method-not-allowed';
+    if (!/^application\/json(;\s*charset=utf-8)?$/i.test(headers.get('content-type') ?? '')) return 'invalid-request';
+    return { route: parsed.pathname === '/v1/wallet/challenge' ? 'wallet-challenge' : 'wallet-session' };
   }
   if (parsed.pathname === '/v1/sessions/current') {
     if (method !== 'DELETE') return 'method-not-allowed';
@@ -119,7 +127,11 @@ export function parseSessionBody(text: string): Readonly<{ invitation: string }>
 }
 
 /** Validates the P10.5 response kinds (in addition to parseResponse). */
-export function parseSessionOrListResponse(value: unknown): SessionResponse | RevokedResponse | InvoiceListResponse | ErrorResponse | null {
+export function parseSessionOrListResponse(value: unknown): SessionResponse | RevokedResponse | InvoiceListResponse | ErrorResponse | WalletChallengeResponse | null {
+  if (exactKeys(value, ['apiVersion', 'kind', 'nonce', 'expiresAtMs', 'typedData'])) {
+    return value.apiVersion === API_VERSION && value.kind === 'wallet-challenge' && typeof value.nonce === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value.nonce) &&
+      Number.isSafeInteger(value.expiresAtMs) && !!value.typedData && typeof value.typedData === 'object' ? value as WalletChallengeResponse : null;
+  }
   if (exactKeys(value, ['apiVersion', 'kind', 'token', 'expiresAtMs', 'idleTimeoutMs'])) {
     return value.apiVersion === API_VERSION && value.kind === 'session' && typeof value.token === 'string' && tokenPattern.test(value.token) &&
       Number.isSafeInteger(value.expiresAtMs) && (value.expiresAtMs as number) > 0 &&

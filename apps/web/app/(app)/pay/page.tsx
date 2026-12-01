@@ -5,7 +5,9 @@ import { cngn, usdt } from '../../../../../src/invoice-core';
 import { preparePreview } from '../../../../../src/product-quote';
 import { textilePreviewSource } from '../../../../../src/textile-preview-source';
 import { requirePrivate } from '../../../lib/private';
-import { localProduct, productCookie } from '../../../lib/product';
+import { hostedProduct, localProduct, productCookie } from '../../../lib/product';
+import { AgreementPanel } from '../agreement-panel';
+import { ObligationPanel } from '../obligation-panel';
 import { productCall } from '../../../lib/daidai-api';
 import { amount, Terms } from '../product-ui';
 import { ShareFragment } from '../share-fragment';
@@ -21,6 +23,8 @@ export default async function PayerReview({ searchParams }: { searchParams: Prom
   const code = (await cookies()).get(productCookie)?.value;
   const reply = code ? await productCall({ kind: 'redeem', code }, token) : null;
   const invoice = reply?.kind === 'revision' ? reply.revisions[0] : undefined;
+  const agreement = hostedProduct() && invoice && code ? await productCall({ kind: 'agreement-terms', id: invoice.id, code }, token) : null;
+  const signed = agreement?.kind === 'agreement' && agreement.agreement?.approval && agreement.agreement.consent;
   const quote = invoice && process.env.DAIDAI_LOCAL_TEXTILE_PREVIEW !== '0' ? await preparePreview(invoice, textilePreviewSource(), Date.now) : null;
   return <>
     <h1 className="title">Payer review</h1>
@@ -41,8 +45,11 @@ export default async function PayerReview({ searchParams }: { searchParams: Prom
         </dl> : <p role="status">{quote?.kind === 'over-cap' ? 'Blocked: estimated debit exceeds the invoice cap.' : 'Quote unavailable'}</p>}
       </section>
       <section className="panel product-panel"><h2>Authorization and wallet readiness</h2>
-        <p>Verified invoice approval and recipient consent are outstanding.</p><WalletReadiness />
+        <p>{signed ? 'Invoice approval and recipient consent are both signed.' : 'Verified invoice approval and recipient consent are outstanding.'}</p>
+        {hostedProduct() && <AgreementPanel id={invoice.id} as="payer" />}
+        <WalletReadiness />
       </section>
+      {hostedProduct() && code && <ObligationPanel id={invoice.id} token={token} code={code} returnTo="/pay" />}
       <DecisionRecords rows={reviewDecisions({ quote: quote?.kind, observedAt: Date.now(), correlation: invoice.id, provenance: "authorized invoice projection" })} />
       <section className="panel product-panel"><h2>Settlement review</h2>
         <p>Conversion: no finalized evidence.</p><p>Recipient payout: no finalized evidence.</p><strong>Not settled</strong>

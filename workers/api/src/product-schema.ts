@@ -1,6 +1,9 @@
 import type { D1Like } from './d1-schema.ts';
+import { AGREEMENT_SCHEMA_STATEMENTS } from './agreement-schema.ts';
+import { JOURNAL_SCHEMA_STATEMENTS } from '../../../src/journal-core.ts';
+import { DECISION_SCHEMA_STATEMENTS } from './d1-decisions.ts';
 
-const schema = [
+export const PRODUCT_SCHEMA_STATEMENTS: readonly string[] = [
   'CREATE TABLE IF NOT EXISTS product_schema (version INTEGER PRIMARY KEY)',
   'CREATE TABLE IF NOT EXISTS product_merchants (tenant TEXT NOT NULL, viewer TEXT NOT NULL, PRIMARY KEY (tenant, viewer))',
   `CREATE TABLE IF NOT EXISTS product_revisions (
@@ -22,6 +25,7 @@ const schema = [
 ];
 
 export async function applyProductSchema(db: D1Like) {
-  const result = await db.batch(schema.map(sql => db.prepare(sql)));
-  if (result.length !== schema.length || result.some(r => !r.success)) throw Error('product schema unavailable');
+  const all = [...PRODUCT_SCHEMA_STATEMENTS, ...AGREEMENT_SCHEMA_STATEMENTS, ...JOURNAL_SCHEMA_STATEMENTS, ...DECISION_SCHEMA_STATEMENTS];
+  const result = await db.batch(all.map(sql => db.prepare(sql)));
+  if (result.length !== all.length || result.some(r => !r.success)) throw Error('product schema unavailable');
 }
